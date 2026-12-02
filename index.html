@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Blind Vision — trening</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main id="home" class="screen">
+      <h1>Blind Vision</h1>
+      <p class="lead">
+        Trening widzenia przy zasłoniętych oczach: <b>Kolory → Kształty → Napisy</b>.
+        Po kliknięciu „Start” wszystko dzieje się głosem.
+      </p>
+
+      <div id="warning" class="warning" hidden></div>
+
+      <section class="card">
+        <label>Długość serii
+          <select id="length">
+            <option value="5">5 prób</option>
+            <option value="10" selected>10 prób</option>
+            <option value="20">20 prób</option>
+          </select>
+        </label>
+        <button id="start" class="primary">Start</button>
+        <details>
+          <summary>Jak to działa</summary>
+          <ul>
+            <li>Ekran pokazuje bodziec, a głos mówi „Kolor gotowy” / „Kształt gotowy” / „Litera gotowa”.</li>
+            <li>Powiedz odpowiedź po polsku lub po angielsku (np. „czerwony”, „red”, „A jak Adam”).</li>
+            <li>Komendy: <b>„powtórz”</b>, <b>„koniec”</b>; po serii <b>„tak”</b> (dalej) albo <b>„nie”</b> (powtórz serię).</li>
+            <li>Klawisz <kbd>Esc</kbd> kończy sesję.</li>
+          </ul>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>Historia</h2>
+        <div id="history"></div>
+      </section>
+    </main>
+
+    <div id="stage" hidden>
+      <div id="view"></div>
+      <div id="mic" class="mic" title="Słucham"></div>
+      <form id="typed" class="typed" hidden>
+        <input id="typed-input" autocomplete="off" placeholder="Wpisz odpowiedź i Enter" />
+      </form>
+    </div>
+
+    <main id="summary" class="screen" hidden>
+      <h1>Podsumowanie sesji</h1>
+      <div id="summary-body"></div>
+      <button id="back" class="primary">Wróć</button>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

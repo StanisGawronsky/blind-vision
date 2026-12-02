@@ -1,0 +1,159 @@
+import { EXERCISES, type Exercise, type ExerciseId, type Stimulus } from './exercises';
+import { parseTrialUtterance, parseYesNo } from './parse';
+
+export type Cue = 'ready' | 'hit' | 'miss' | 'unknown';
+
+/** Wszystko, czym Sesja dotyka świata: ekran, głos, sygnały, mikrofon. */
+export interface SessionIO {
+  show(stimulus: Stimulus | null): void;
+  say(text: string): Promise<void>;
+  cue(cue: Cue): Promise<void>;
+  /** Czeka na wypowiedź; zwraca warianty rozpoznania, od najbardziej pewnego. */
+  listen(): Promise<string[]>;
+  pause(ms: number): Promise<void>;
+}
+
+export interface TrialResult {
+  stimulusId: string;
+  answerId: string;
+  hit: boolean;
+}
+
+export interface SeriesResult {
+  exerciseId: ExerciseId;
+  startedAt: string;
+  trials: TrialResult[];
+  /** Planowana liczba Prób (Seria przerwana „koniec” ma ich mniej). */
+  planned: number;
+}
+
+export interface SessionOptions {
+  seriesLength: number;
+  random?: () => number;
+  now?: () => Date;
+  onSeriesComplete?: (series: SeriesResult) => void;
+}
+
+export const hits = (s: SeriesResult): number => s.trials.filter((t) => t.hit).length;
+
+/** Losuje Bodziec, nigdy ten sam dwa razy z rzędu. */
+export const pickStimulus = (
+  pool: Stimulus[],
+  previousId: string | null,
+  random: () => number,
+): Stimulus => {
+  const candidates = pool.filter((s) => s.id !== previousId);
+  return candidates[Math.floor(random() * candidates.length)];
+};
+
+class EndSession extends Error {}
+
+const BLANK_MS = 800;
+
+/** Jedna Próba. Zwraca wynik albo rzuca EndSession po „koniec”. */
+const runTrial = async (io: SessionIO, exercise: Exercise, stimulus: Stimulus): Promise<TrialResult> => {
+  io.show(null);
+  await io.pause(BLANK_MS);
+  io.show(stimulus);
+  await io.cue('ready');
+  await io.say(exercise.readyPhrase);
+  for (;;) {
+    const parsed = parseTrialUtterance(await io.listen(), exercise);
+    if (parsed.kind === 'command' && parsed.command === 'end') throw new EndSession();
+    if (parsed.kind === 'command' && parsed.command === 'repeat') {
+      await io.say(exercise.readyPhrase);
+      continue;
+    }
+    if (parsed.kind !== 'answer') {
+      await io.cue('unknown');
+      await io.say('Nie zrozumiałem, powtórz.');
+      continue;
+    }
+    const hit = parsed.stimulusId === stimulus.id;
+    await io.cue(hit ? 'hit' : 'miss');
+    await io.say(hit ? 'Dobrze.' : `Nie. ${stimulus.reveal}`);
+    return { stimulusId: stimulus.id, answerId: parsed.stimulusId, hit };
+  }
+};
+
+/** Pyta tak/nie aż do skutku. Zwraca true dla „tak”, rzuca EndSession dla „koniec”. */
+const askYesNo = async (io: SessionIO, question: string): Promise<boolean> => {
+  await io.say(question);
+  for (;;) {
+    const parsed = parseYesNo(await io.listen());
+    if (parsed.kind === 'command') {
+      if (parsed.command === 'end') throw new EndSession();
+      if (parsed.command === 'yes') return true;
+      if (parsed.command === 'no') return false;
+      await io.say(question);
+      continue;
+    }
+    await io.cue('unknown');
+    await io.say('Powiedz tak albo nie.');
+  }
+};
+
+/** 1 próba, 2–4 próby, 5–21 prób, 22 próby… */
+export const trialsWord = (n: number): string => {
+  if (n === 1) return 'próba';
+  const d = n % 10, t = n % 100;
+  return d >= 2 && d <= 4 && (t < 12 || t > 14) ? 'próby' : 'prób';
+};
+
+const scorePhrase = (exercise: Exercise, s: SeriesResult): string =>
+  `${exercise.name}: ${hits(s)} na ${s.trials.length}.`;
+
+/**
+ * Cała Sesja: Kolory → Kształty → Napisy, po każdej Serii pytanie o przejście dalej
+ * („nie” powtarza Serię tego samego Ćwiczenia). Kończy się po Napisach albo po „koniec”
+ * podsumowaniem głosem. Zwraca wszystkie Serie (także przerwaną, jeśli miała Próby).
+ */
+export const runSession = async (io: SessionIO, options: SessionOptions): Promise<SeriesResult[]> => {
+  const random = options.random ?? Math.random;
+  const now = options.now ?? (() => new Date());
+  const done: SeriesResult[] = [];
+  let exIndex = 0;
+  let current: SeriesResult | null = null;
+
+  const finish = (series: SeriesResult) => {
+    done.push(series);
+    options.onSeriesComplete?.(series);
+  };
+
+  try {
+    for (;;) {
+      const exercise = EXERCISES[exIndex];
+      await io.say(`Ćwiczenie: ${exercise.name.toLowerCase()}. ${options.seriesLength} ${trialsWord(options.seriesLength)}.`);
+      current = { exerciseId: exercise.id, startedAt: now().toISOString(), trials: [], planned: options.seriesLength };
+      let previous: string | null = null;
+      for (let i = 0; i < options.seriesLength; i++) {
+        const stimulus = pickStimulus(exercise.stimuli, previous, random);
+        previous = stimulus.id;
+        current.trials.push(await runTrial(io, exercise, stimulus));
+      }
+      const series = current;
+      current = null;
+      finish(series);
+      io.show(null);
+      await io.say(`Koniec serii. Wynik: ${hits(series)} na ${series.trials.length}.`);
+
+      const next = EXERCISES[exIndex + 1];
+      if (!next) break;
+      if (await askYesNo(io, `Przejść do ${next.genitive}?`)) exIndex++;
+      else await io.say(`Powtarzamy ${exercise.name.toLowerCase()}.`);
+    }
+  } catch (e) {
+    if (!(e instanceof EndSession)) throw e;
+    const partial = current as SeriesResult | null;
+    if (partial && partial.trials.length > 0) finish(partial);
+  }
+
+  io.show(null);
+  if (done.length === 0) {
+    await io.say('Koniec sesji.');
+  } else {
+    const lines = done.map((s) => scorePhrase(EXERCISES.find((e) => e.id === s.exerciseId)!, s));
+    await io.say(`Koniec sesji. Podsumowanie. ${lines.join(' ')}`);
+  }
+  return done;
+};

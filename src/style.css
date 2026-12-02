@@ -1,0 +1,39 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  background: #111;
+  color: #eee;
+}
+body { margin: 0; }
+[hidden] { display: none !important; }
+
+.screen { max-width: 760px; margin: 0 auto; padding: 32px 20px 60px; }
+h1 { font-size: 2rem; margin: 0 0 8px; }
+h2 { font-size: 1.15rem; margin: 0 0 12px; }
+.lead { color: #bbb; line-height: 1.5; }
+.card { background: #1c1c1c; border: 1px solid #2c2c2c; border-radius: 12px; padding: 20px; margin-top: 20px; }
+.card label { display: inline-flex; gap: 10px; align-items: center; margin-right: 16px; }
+select, button, input { font: inherit; }
+select { padding: 6px 8px; border-radius: 6px; background: #222; color: #eee; border: 1px solid #444; }
+button.primary { padding: 10px 28px; border-radius: 8px; border: 0; background: #3b82f6; color: #fff; font-weight: 600; cursor: pointer; }
+button.primary:hover { background: #2563eb; }
+button.link { background: none; border: 0; color: #888; text-decoration: underline; cursor: pointer; padding: 0; margin-top: 12px; }
+details { margin-top: 16px; color: #bbb; }
+details li { margin: 4px 0; }
+kbd { border: 1px solid #555; border-radius: 4px; padding: 0 4px; font-size: .9em; }
+.warning { background: #4a3200; border: 1px solid #8a5d00; padding: 12px 16px; border-radius: 8px; margin-top: 16px; }
+
+table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #2c2c2c; }
+th { color: #999; font-weight: 500; }
+td.num { font-variant-numeric: tabular-nums; }
+.empty { color: #777; }
+
+#stage { position: fixed; inset: 0; background: #000; cursor: none; }
+#view { position: absolute; inset: 0; background: #000; display: grid; place-items: center; }
+.shape { width: min(70vw, 70vh); height: min(70vw, 70vh); }
+.letter { color: #fff; font-weight: 800; font-size: min(70vh, 60vw); line-height: 1; font-family: 'Helvetica Neue', Arial, sans-serif; }
+.mic { position: fixed; right: 14px; bottom: 14px; width: 10px; height: 10px; border-radius: 50%; background: #333; }
+.mic.on { background: #c33; }
+.typed { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); cursor: auto; }
+.typed input { width: 320px; padding: 8px 12px; border-radius: 8px; border: 1px solid #555; background: #111d; color: #fff; }
