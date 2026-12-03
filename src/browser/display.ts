@@ -20,6 +20,10 @@ const SHAPES: Record<ShapeKind, string> = {
   krzyz: '<polygon points="38,10 62,10 62,38 90,38 90,62 62,62 62,90 38,90 38,62 10,62 10,38 38,38"/>',
 };
 
+/** Kształt jako SVG (biały na przezroczystym). */
+export const shapeSvg = (shape: ShapeKind, className: string): string =>
+  `<svg class="${className}" viewBox="0 0 100 100" fill="currentColor" aria-hidden="true">${SHAPES[shape]}</svg>`;
+
 /** Wyświetla Bodziec na całym ekranie albo czarną planszę (null). */
 export const renderStimulus = (stage: HTMLElement, stimulus: Stimulus | null): void => {
   stage.innerHTML = '';
@@ -29,7 +33,7 @@ export const renderStimulus = (stage: HTMLElement, stimulus: Stimulus | null): v
   if (v.kind === 'color') {
     stage.style.background = v.css;
   } else if (v.kind === 'shape') {
-    stage.innerHTML = `<svg class="shape" viewBox="0 0 100 100" fill="#fff" aria-hidden="true">${SHAPES[v.shape]}</svg>`;
+    stage.innerHTML = shapeSvg(v.shape, 'shape');
   } else {
     const el = document.createElement('div');
     el.className = 'letter';

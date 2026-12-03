@@ -2,7 +2,7 @@
 // Każdy odcinek wypowiedzi ma swoje mp3; brakujące odcinki czyta syntezator przeglądarki.
 import { splitSegments } from '../domain/phrases';
 import { audioContext } from './sounds';
-import { speak as synthSpeak, stopSpeaking as synthStop } from './speech';
+import { log, speak as synthSpeak, stopSpeaking as synthStop } from './speech';
 
 const BASE = `${import.meta.env.BASE_URL}voice/`;
 const GAP_MS = { ':': 120, default: 220 };
@@ -34,26 +34,43 @@ export const initRecordedVoice = async (): Promise<string | null> => {
     if (!r.ok) return null;
     const manifest = (await r.json()) as { voice: string; phrases: Record<string, string> };
     files = manifest.phrases;
-    Object.values(files).forEach((f) => void load(f));
+    // Wczytujemy w tle po kilka naraz, żeby nie zablokować strony setkami dekodowań.
+    const queue = [...new Set(Object.values(files))];
+    const worker = async () => {
+      for (let f = queue.shift(); f; f = queue.shift()) await load(f);
+    };
+    for (let i = 0; i < 4; i++) void worker();
     return manifest.voice;
   } catch {
     return null;
   }
 };
 
-const play = (buffer: AudioBuffer): Promise<void> =>
-  new Promise((resolve) => {
-    const ctx = audioContext();
+const play = async (buffer: AudioBuffer): Promise<void> => {
+  const ctx = audioContext();
+  if (ctx.state !== 'running') {
+    log('kontekst dźwięku:', ctx.state, '— wznawiam');
+    await Promise.race([ctx.resume(), sleep(500)]);
+  }
+  await new Promise<void>((resolve) => {
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.connect(ctx.destination);
-    src.onended = () => {
+    // Gdyby „ended” nie przyszło (uśpiony dźwięk), nie czekamy w nieskończoność.
+    const guard = setTimeout(() => {
+      log('nagranie nie zgłosiło końca — idę dalej');
+      done();
+    }, buffer.duration * 1000 + 1500);
+    const done = () => {
+      clearTimeout(guard);
       if (current === src) current = null;
       resolve();
     };
+    src.onended = done;
     current = src;
     src.start();
   });
+};
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -65,6 +82,7 @@ export const speak = async (text: string): Promise<void> => {
     const seg = segments[i];
     const file = files[seg];
     const buffer = file ? await load(file) : null;
+    log('mówię:', seg, buffer ? '' : '(syntezator)');
     if (my !== generation) return;
     if (buffer) await play(buffer);
     else await synthSpeak(seg);

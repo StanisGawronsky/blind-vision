@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "voice": "tsx scripts/list-phrases.ts | python3 scripts/generate_voice.py"
+    "voice": "tsx scripts/list-phrases.ts | python3 scripts/generate_voice.py",
+    "deploy": "bash scripts/deploy.sh"
   },
   "devDependencies": {
     "tsx": "^4.23.15",

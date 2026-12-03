@@ -1,5 +1,5 @@
 import { EXERCISES, type Exercise, type ExerciseId, type Stimulus } from './exercises';
-import { parseTrialUtterance, parseYesNo } from './parse';
+import { parseLearningUtterance, parseTrialUtterance, parseYesNo } from './parse';
 
 export type Cue = 'ready' | 'hit' | 'miss' | 'unknown';
 
@@ -156,4 +156,50 @@ export const runSession = async (io: SessionIO, options: SessionOptions): Promis
     await io.say(`Koniec sesji. Podsumowanie. ${lines.join(' ')}`);
   }
   return done;
+};
+
+/** Jeden Pokaz: Bodziec na ekranie z nazwą, aż padnie „dalej”. Rzuca EndSession po „koniec”. */
+const runShowing = async (io: SessionIO, exercise: Exercise, stimulus: Stimulus): Promise<void> => {
+  io.show(null);
+  await io.pause(BLANK_MS);
+  io.show(stimulus);
+  await io.cue('ready');
+  await io.say(stimulus.present);
+  for (;;) {
+    const parsed = parseLearningUtterance(await io.listen(), exercise);
+    if (parsed.kind === 'command' && parsed.command === 'end') throw new EndSession();
+    if (parsed.kind === 'command' && parsed.command === 'next') return;
+    if (parsed.kind === 'command' && parsed.command === 'repeat') {
+      await io.say(stimulus.present);
+      continue;
+    }
+    await io.cue('unknown');
+    await io.say('Powiedz dalej albo powtórz.');
+  }
+};
+
+/**
+ * Sesja w Trybie Nauki: Kolory → Kształty → Napisy, w każdym Ćwiczeniu Pokaz każdego
+ * Bodźca po kolei. Po Ćwiczeniu pytanie o przejście dalej („nie” powtarza Naukę tego
+ * Ćwiczenia). Bez Odpowiedzi i bez Wyniku — nic nie trafia do historii.
+ */
+export const runLearning = async (io: SessionIO): Promise<void> => {
+  let exIndex = 0;
+  try {
+    await io.say('Nauka. Mów dalej, gdy będziesz gotowy na następny.');
+    for (;;) {
+      const exercise = EXERCISES[exIndex];
+      await io.say(`Nauka: ${exercise.name.toLowerCase()}.`);
+      for (const stimulus of exercise.stimuli) await runShowing(io, exercise, stimulus);
+      io.show(null);
+      const next = EXERCISES[exIndex + 1];
+      if (!next) break;
+      if (await askYesNo(io, `Przejść do ${next.genitive}?`)) exIndex++;
+      else await io.say(`Powtarzamy ${exercise.name.toLowerCase()}.`);
+    }
+  } catch (e) {
+    if (!(e instanceof EndSession)) throw e;
+  }
+  io.show(null);
+  await io.say('Koniec nauki.');
 };

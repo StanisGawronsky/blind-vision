@@ -16,6 +16,8 @@ export interface Stimulus {
   label: string;
   /** Co mówi głos po Pudle, np. „To był czerwony”. */
   reveal: string;
+  /** Co mówi głos w Nauce, np. „To jest czerwony”. */
+  present: string;
   visual: Visual;
   /** Całe słowa, które liczą się jako ta Odpowiedź. */
   words: string[];
@@ -45,6 +47,7 @@ const color = (
   id,
   label,
   reveal: `To był ${label}.`,
+  present: `To jest ${label}.`,
   visual: { kind: 'color', css },
   words,
   stems,
@@ -56,12 +59,21 @@ const shape = (
   reveal: string,
   words: string[],
   stems: string[] = [],
-): Stimulus => ({ id, label, reveal, visual: { kind: 'shape', shape: id }, words, stems });
+): Stimulus => ({
+  id,
+  label,
+  reveal,
+  present: `To jest ${label}.`,
+  visual: { kind: 'shape', shape: id },
+  words,
+  stems,
+});
 
 const letter = (char: string, words: string[]): Stimulus => ({
   id: char,
   label: char,
   reveal: `To była litera ${char}.`,
+  present: `To jest litera ${char}.`,
   visual: { kind: 'letter', char },
   words: [char.toLowerCase(), ...words],
 });

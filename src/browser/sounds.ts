@@ -38,6 +38,13 @@ const PATTERNS: Record<Cue, { notes: [number, number, number][]; type: Oscillato
 
 export const playCue = (cue: Cue): Promise<void> => {
   const p = PATTERNS[cue];
+  if (ctx && ctx.state !== 'running') void ctx.resume();
   p.notes.forEach(([f, s, d]) => tone(f, s, d, p.type, p.type === 'square' ? 0.12 : 0.25));
   return new Promise((res) => setTimeout(res, p.length));
+};
+
+/** Cichy takt odliczania (ostatni wyżej). */
+export const playTick = (last = false): void => {
+  if (ctx && ctx.state !== 'running') void ctx.resume();
+  tone(last ? 1320 : 880, 0, 0.09, 'sine', 0.12);
 };

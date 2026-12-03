@@ -1,6 +1,6 @@
 import type { Exercise } from './exercises';
 
-export type Command = 'repeat' | 'end' | 'yes' | 'no';
+export type Command = 'repeat' | 'end' | 'yes' | 'no' | 'next';
 
 export type Parsed =
   | { kind: 'answer'; stimulusId: string }
@@ -23,6 +23,7 @@ const COMMAND_WORDS: Record<Command, string[]> = {
   end: ['koniec', 'stop', 'zakoncz', 'konczymy', 'end', 'finish', 'quit'],
   yes: ['tak', 'yes', 'yeah', 'yep', 'ok', 'okej', 'okay', 'dobrze', 'jasne', 'sure', 'dalej'],
   no: ['nie', 'no', 'nope'],
+  next: ['dalej', 'nastepny', 'nastepna', 'nastepne', 'kolejny', 'kolejna', 'kolejne', 'next', 'ok', 'okej', 'okay', 'dobrze', 'tak', 'yes'],
 };
 
 /** Pozycja (indeks słowa), na której fraza występuje w tokenach, albo -1. */
@@ -86,6 +87,22 @@ export const parseYesNo = (alternatives: string[]): Parsed => {
     // „no tak” po polsku to „tak”, „no” po angielsku to „nie” — przy obu naraz dopytujemy.
     if (yes !== no) return { kind: 'command', command: yes ? 'yes' : 'no' };
     if (!yes && hasCommand(tokens, 'repeat')) return { kind: 'command', command: 'repeat' };
+  }
+  return { kind: 'unknown' };
+};
+
+/**
+ * Odczytuje Komendę podczas Pokazu w Nauce. Powtórzenie nazwy Bodźca na głos
+ * („czerwony”) też znaczy „dalej” — tak się zwykle uczy: zobacz, nazwij, następny.
+ */
+export const parseLearningUtterance = (alternatives: string[], exercise: Exercise): Parsed => {
+  for (const alt of alternatives) {
+    const tokens = normalize(alt).split(' ').filter(Boolean);
+    if (hasCommand(tokens, 'end')) return { kind: 'command', command: 'end' };
+    if (hasCommand(tokens, 'repeat')) return { kind: 'command', command: 'repeat' };
+    if (hasCommand(tokens, 'next') || findAnswers(tokens, exercise).length > 0) {
+      return { kind: 'command', command: 'next' };
+    }
   }
   return { kind: 'unknown' };
 };

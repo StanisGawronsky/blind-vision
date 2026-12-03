@@ -4,6 +4,8 @@
 Aplikacja pokazuje bodziec na całym ekranie, mówi „gotowe”, słucha odpowiedzi z mikrofonu
 (po polsku lub po angielsku) i od razu mówi, czy trafiłeś. Pojęcia: [CONTEXT.md](CONTEXT.md).
 
+**Wersja online:** https://stanisgawronsky.github.io/blind-vision/ (otwórz w Chrome).
+
 ## Uruchomienie
 
 ```bash
@@ -12,7 +14,12 @@ npm run dev
 ```
 
 Otwórz http://localhost:5173 w **Chrome** (rozpoznawanie mowy działa w Chrome i Edge),
-zezwól na mikrofon, kliknij **Start**. Dalej wszystko głosem:
+zezwól na mikrofon, wybierz tryb i kliknij **Start**.
+
+**Nauka** — każdy kolor, kształt i litera po kolei, z nazwą („To jest czerwony”);
+powiedz „dalej” (albo nazwę bodźca), żeby przejść do następnego. Nic się nie liczy.
+
+**Test** — dalej wszystko głosem:
 
 - odpowiedź: „czerwony” / „red”, „gwiazda” / „star”, „A jak Adam”, „te”…
 - „powtórz” — jeszcze raz „gotowe”; „koniec” — podsumowanie i koniec sesji;
@@ -33,6 +40,15 @@ npm run voice
 Klucz bierze ze zmiennej `ELEVENLABS_API_KEY`, z `.env` tego repo albo z `.env` projektu
 `youtube-pipeline` obok. Bez internetu: `VOICE_PROVIDER=piper npm run voice` (lokalny Piper).
 Gdy jakiegoś nagrania brak, ten odcinek czyta syntezator przeglądarki.
+
+## Publikacja
+
+```bash
+npm run deploy
+```
+
+Uruchamia testy, buduje aplikację i wypycha ją na gałąź `gh-pages`, z której
+GitHub Pages serwuje https://stanisgawronsky.github.io/blind-vision/ (po minucie-dwóch).
 
 ## Testy
 

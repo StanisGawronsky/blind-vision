@@ -1,6 +1,9 @@
 import { EXERCISES } from './exercises';
 import { trialsWord } from './session';
 
+/** Co mówi głos tuż po „Start”, zanim ruszy Sesja (czas na założenie opaski). */
+export const BLINDFOLD_PROMPT = 'Załóż opaskę. Zaczynamy za chwilę.';
+
 /** Największa długość Serii, dla której mamy nagrane wyniki. */
 export const MAX_SERIES_LENGTH = 20;
 
@@ -26,14 +29,23 @@ export const allPhrases = (): string[] => {
     'Wynik:',
     'Koniec sesji.',
     'Podsumowanie.',
+    'Nauka.',
+    'Mów dalej, gdy będziesz gotowy na następny.',
+    'Nauka:',
+    'Powiedz dalej albo powtórz.',
+    'Koniec nauki.',
   ]);
+  splitSegments(BLINDFOLD_PROMPT).forEach((p) => out.add(p));
   for (const ex of EXERCISES) {
     out.add(ex.readyPhrase);
     out.add(`${ex.name.toLowerCase()}.`);
     out.add(`${ex.name}:`);
     out.add(`Przejść do ${ex.genitive}?`);
     out.add(`Powtarzamy ${ex.name.toLowerCase()}.`);
-    ex.stimuli.forEach((s) => out.add(s.reveal));
+    ex.stimuli.forEach((s) => {
+      out.add(s.reveal);
+      out.add(s.present);
+    });
   }
   for (let n = 1; n <= MAX_SERIES_LENGTH; n++) {
     out.add(`${n} ${trialsWord(n)}.`);

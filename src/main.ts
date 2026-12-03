@@ -1,9 +1,11 @@
-import { EXERCISES } from './domain/exercises';
-import { confusions } from './domain/report';
-import { hits, runSession, type SessionIO, type SeriesResult } from './domain/session';
+import { BLINDFOLD_PROMPT } from './domain/phrases';
+import { runLearning, runSession, type SessionIO, type SeriesResult } from './domain/session';
 import { renderStimulus } from './browser/display';
+import { initPointerEffects } from './browser/effects';
 import { clearHistory, loadHistory, saveSeries } from './browser/history';
-import { playCue, unlockAudio } from './browser/sounds';
+import { runRitual } from './browser/ritual';
+import { playCue, playTick, unlockAudio } from './browser/sounds';
+import { esc, renderHistory, renderSummary } from './browser/ui';
 import { initVoice, listenOnce, MicrophoneDenied, recognitionSupported } from './browser/speech';
 import { initRecordedVoice, speak, stopSpeaking } from './browser/voice';
 
@@ -16,54 +18,38 @@ const summary = $('summary');
 const mic = $('mic');
 const typedForm = $<HTMLFormElement>('typed');
 const typedInput = $<HTMLInputElement>('typed-input');
-const lengthSelect = $<HTMLSelectElement>('length');
 const warning = $('warning');
 
 /** Tryb klawiatury: bez rozpoznawania mowy (inna przeglądarka) albo ?klawiatura w adresie. */
 const keyboardMode = !recognitionSupported() || new URLSearchParams(location.search).has('klawiatura');
 
 const LENGTH_KEY = 'blind-vision.seriesLength';
-lengthSelect.value = localStorage.getItem(LENGTH_KEY) ?? '10';
+const MODE_KEY = 'blind-vision.mode';
+const RITUAL_SECONDS = 6;
 
-const exerciseName = (id: string) => EXERCISES.find((e) => e.id === id)?.name ?? id;
-const escapeHtml = (s: string) =>
-  s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-
-const seriesTable = (series: SeriesResult[], withDate: boolean): string => {
-  if (series.length === 0) return '<p class="empty">Brak serii.</p>';
-  const rows = series
-    .map((s) => {
-      const date = new Date(s.startedAt).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' });
-      const pct = s.trials.length ? Math.round((100 * hits(s)) / s.trials.length) : 0;
-      const partial = s.trials.length < s.planned ? ' (przerwana)' : '';
-      return `<tr>${withDate ? `<td>${date}</td>` : ''}<td>${exerciseName(s.exerciseId)}${partial}</td>
-        <td class="num">${hits(s)} / ${s.trials.length}</td><td class="num">${pct}%</td></tr>`;
-    })
-    .join('');
-  return `<table><thead><tr>${withDate ? '<th>Data</th>' : ''}<th>Ćwiczenie</th><th>Wynik</th><th>%</th></tr></thead>
-    <tbody>${rows}</tbody></table>`;
+const radio = (name: string) => document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`);
+const getRadio = (name: string): string => [...radio(name)].find((r) => r.checked)?.value ?? '';
+const setRadio = (name: string, value: string | null) => {
+  const match = [...radio(name)].find((r) => r.value === value);
+  if (match) match.checked = true;
 };
 
-const confusionTable = (series: SeriesResult[]): string => {
-  const list = confusions(series);
-  if (list.length === 0) return '<p class="empty">Brak pomyłek.</p>';
-  const rows = list
-    .map((c) => `<tr><td>${c.exercise}</td><td>${escapeHtml(c.shown)}</td><td>→ ${escapeHtml(c.answered)}</td><td class="num">${c.count}×</td></tr>`)
-    .join('');
-  return `<table><thead><tr><th>Ćwiczenie</th><th>Było</th><th>Powiedziałeś</th><th>Ile</th></tr></thead><tbody>${rows}</tbody></table>`;
+setRadio('length', localStorage.getItem(LENGTH_KEY));
+setRadio('mode', localStorage.getItem(MODE_KEY));
+const syncMode = () => {
+  // Długość serii dotyczy tylko Testu — Nauka pokazuje każdy Bodziec raz.
+  $('length-label').hidden = getRadio('mode') === 'nauka';
 };
+radio('mode').forEach((r) => r.addEventListener('change', syncMode));
+syncMode();
 
 const renderHome = () => {
-  const all = loadHistory();
-  const recent = all.slice(-15).reverse();
-  $('history').innerHTML = all.length
-    ? `${seriesTable(recent, true)}<h2 style="margin-top:20px">Najczęstsze pomyłki</h2>${confusionTable(all)}
-       <button class="link" id="clear">Wyczyść historię</button>`
-    : '<p class="empty">Jeszcze nie było żadnej serii.</p>';
+  $('history').innerHTML = renderHistory(loadHistory());
   document.getElementById('clear')?.addEventListener('click', () => {
     if (confirm('Usunąć całą historię wyników?')) {
       clearHistory();
-      renderHome();
+      initPointerEffects();
+renderHome();
     }
   });
 };
@@ -135,16 +121,22 @@ const io: SessionIO = {
 
 const start = async () => {
   unlockAudio();
-  localStorage.setItem(LENGTH_KEY, lengthSelect.value);
+  const learning = getRadio('mode') === 'nauka';
+  const seriesLength = Number(getRadio('length')) || 10;
+  localStorage.setItem(LENGTH_KEY, String(seriesLength));
+  localStorage.setItem(MODE_KEY, learning ? 'nauka' : 'test');
   warning.hidden = true;
 
+  let micStream: MediaStream | null = null;
   if (!keyboardMode) {
     try {
-      // Pytamy o mikrofon od razu, póki użytkownik jeszcze widzi ekran.
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach((t) => t.stop());
+      // Pytamy o mikrofon od razu, póki użytkownik jeszcze widzi ekran, i trzymamy go
+      // otwartego przez całą Sesję: słuchawki Bluetooth przełączają się wtedy w tryb
+      // z mikrofonem raz, a nie przy każdej Próbie (przełączanie gubiło nasłuch).
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
       showWarning('Brak dostępu do mikrofonu. Zezwól na mikrofon dla tej strony (ikona kłódki przy adresie) i spróbuj ponownie.');
+      starting = false;
       return;
     }
   }
@@ -153,54 +145,96 @@ const start = async () => {
   if (!recorded && !synth) console.warn('Nie znaleziono polskiego głosu syntezatora — użyję domyślnego.');
 
   endRequested = false;
-  home.hidden = true;
-  summary.hidden = true;
-  stage.hidden = false;
-  renderStimulus(view, null);
   await document.documentElement.requestFullscreen?.().catch(() => {});
   const wakeLock = await navigator.wakeLock?.request('screen').catch(() => null);
+
+  // Oko się zamyka, ekran gaśnie, potem odliczanie na założenie opaski.
+  iris.classList.add('closing');
+  document.body.classList.add('dimming');
+  await new Promise((r) => setTimeout(r, 900));
+  home.hidden = true;
+  summary.hidden = true;
+  const outcome = await runRitual($('ritual'), RITUAL_SECONDS, {
+    speak: () => speak(BLINDFOLD_PROMPT),
+    tick: (last) => playTick(last),
+  });
+  iris.classList.remove('closing');
+  document.body.classList.remove('dimming');
+  if (outcome === 'cancel') {
+    stopSpeaking();
+    micStream?.getTracks().forEach((t) => t.stop());
+    await wakeLock?.release().catch(() => {});
+    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+    home.hidden = false;
+    starting = false;
+    return;
+  }
+  stopSpeaking();
+  stage.hidden = false;
+  renderStimulus(view, null);
 
   let result: SeriesResult[] = [];
   let failed = false;
   try {
-    result = await runSession(io, { seriesLength: Number(lengthSelect.value), onSeriesComplete: saveSeries });
+    if (learning) await runLearning(io);
+    else result = await runSession(io, { seriesLength, onSeriesComplete: saveSeries });
   } catch (e) {
     failed = true;
     if (e instanceof MicrophoneDenied) {
       showWarning('Przeglądarka zablokowała mikrofon w trakcie sesji. Zezwól na mikrofon i zacznij od nowa.');
     } else {
       console.error(e);
-      showWarning(`Błąd: ${escapeHtml(String(e))}`);
+      showWarning(`Błąd: ${esc(String(e))}`);
     }
   } finally {
+    micStream?.getTracks().forEach((t) => t.stop());
     await wakeLock?.release().catch(() => {});
     if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
     stage.hidden = true;
     mic.classList.remove('on');
   }
 
-  if (failed) {
+  starting = false;
+  if (failed || learning) {
     home.hidden = false;
-    renderHome();
+    initPointerEffects();
+renderHome();
     return;
   }
-  $('summary-body').innerHTML = `<section class="card"><h2>Serie</h2>${seriesTable(result, false)}</section>
-    <section class="card"><h2>Pomyłki</h2>${confusionTable(result)}</section>`;
+  $('summary-body').innerHTML = renderSummary(result);
   summary.hidden = false;
 };
 
-$('start').addEventListener('click', () => void start());
+const iris = $('start');
+let starting = false;
+const startOnce = () => {
+  if (starting) return;
+  starting = true;
+  void start().catch((e) => {
+    console.error(e);
+    starting = false;
+  });
+};
+iris.addEventListener('click', startOnce);
 $('back').addEventListener('click', () => {
   summary.hidden = true;
   home.hidden = false;
-  renderHome();
+  initPointerEffects();
+renderHome();
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !stage.hidden) requestEnd();
+  // Spacja na ekranie startowym = Start (poza przyciskami i polami, które obsługują ją same).
+  const target = e.target as HTMLElement;
+  if (e.key === ' ' && !home.hidden && !starting && !target.closest('button, input, summary, select, textarea')) {
+    e.preventDefault();
+    startOnce();
+  }
 });
 // Wyjście z pełnego ekranu (Esc w Chrome) też kończy sesję.
 document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && !stage.hidden) requestEnd();
 });
 
+initPointerEffects();
 renderHome();

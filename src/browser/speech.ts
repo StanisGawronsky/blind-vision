@@ -24,6 +24,12 @@ export const recognitionSupported = (): boolean => RecognitionImpl !== undefined
 
 export class MicrophoneDenied extends Error {}
 
+// Chrome kończy nasłuch sam po kilku sekundach ciszy; dłuższy brak zdarzeń to zawieszenie.
+const WATCHDOG_MS = 10000;
+
+/** Dziennik zdarzeń w konsoli (filtr: [bv]) — do diagnozy zacięć. */
+export const log = (...args: unknown[]): void => console.info('[bv]', ...args);
+
 /**
  * Słucha jednej wypowiedzi. Gdy przeglądarka skończy nasłuch bez wyniku (cisza),
  * zaczyna od nowa — czekamy bez limitu czasu.
@@ -59,27 +65,51 @@ export const listenOnce = (lang: string, onState?: (listening: boolean) => void)
     rec.interimResults = false;
     rec.maxAlternatives = 5;
     let got = false;
+    let restarted = false;
+    // Chrome potrafi „zawisnąć” (zwłaszcza przy słuchawkach Bluetooth) — nasłuch trwa,
+    // ale nie przychodzi ani wynik, ani koniec.
+    // Zwracamy wtedy pustą wypowiedź — Sesja powie „Nie zrozumiałem, powtórz”,
+    // więc ćwiczący (z opaską na oczach) wie, że trzeba powiedzieć jeszcze raz.
+    const watchdog = setTimeout(() => {
+      log('watchdog: nasłuch zawisł, proszę o powtórzenie');
+      finish(() => resolveFn([]));
+      rec.abort();
+    }, WATCHDOG_MS);
+    const restart = () => {
+      clearTimeout(watchdog);
+      if (got || settled || restarted || current !== rec) return;
+      restarted = true;
+      // Cisza albo chwilowy błąd — słuchamy dalej (z przerwą po błędach sieci).
+      setTimeout(start, failures > 0 ? Math.min(5000, 500 * failures) : 100);
+    };
     rec.onresult = (e) => {
+      clearTimeout(watchdog);
       const first = e.results[0];
       const alts = Array.from({ length: first.length }, (_, i) => first[i].transcript);
+      log('usłyszane:', alts);
       got = true;
       failures = 0;
       finish(() => resolveFn(alts));
     };
     rec.onerror = (e) => {
+      if (e.error !== 'no-speech') log('błąd rozpoznawania:', e.error);
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        clearTimeout(watchdog);
         finish(() => rejectFn(new MicrophoneDenied(e.error)));
       } else if (e.error === 'network' || e.error === 'audio-capture') {
         failures++;
       }
     };
-    rec.onend = () => {
-      if (got || settled) return;
-      // Cisza albo chwilowy błąd — słuchamy dalej (z przerwą po błędach sieci).
-      setTimeout(start, failures > 0 ? Math.min(5000, 500 * failures) : 0);
-    };
+    rec.onend = restart;
     onState?.(true);
-    rec.start();
+    try {
+      rec.start();
+    } catch (e) {
+      // np. InvalidStateError, gdy poprzedni nasłuch jeszcze się nie zamknął
+      log('start nasłuchu nieudany, ponawiam:', e);
+      failures++;
+      restart();
+    }
   };
   start();
 
