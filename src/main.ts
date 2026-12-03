@@ -1,14 +1,16 @@
+import type { CalmResult } from './domain/calm';
 import type { ExerciseId } from './domain/exercises';
 import { BLINDFOLD_PROMPT } from './domain/phrases';
+import { protocolPlan, runCalmSession, runProtocol, STAGES, type StageId } from './domain/protocol';
 import { EndSession, runLearning, runSession, type Gesture, type Heard, type SessionIO, type SeriesResult } from './domain/session';
 import { renderStimulus } from './browser/display';
 import { initPointerEffects } from './browser/effects';
 import { gestureRecognizer } from './browser/gestures';
-import { clearHistory, loadHistory, saveSeries } from './browser/history';
+import { clearHistory, loadCalm, loadHistory, saveCalm, saveSeries } from './browser/history';
 import { loadOfflineModel, openOfflineEar, type OfflineEar } from './browser/offline-speech';
 import { runRitual } from './browser/ritual';
 import { playCue, playTick, unlockAudio } from './browser/sounds';
-import { esc, renderHistory, renderSummary } from './browser/ui';
+import { esc, renderFreePicker, renderHistory, renderIntro, renderProtocol, renderSummary } from './browser/ui';
 import { initVoice, listenOnce, MicrophoneDenied, speechSupportHere } from './browser/speech';
 import { initRecordedVoice, speak, stopSpeaking } from './browser/voice';
 
@@ -37,6 +39,10 @@ const keyboardMode = params.has('klawiatura') || (engine === 'offline' && !offli
 
 const LENGTH_KEY = 'blind-vision.seriesLength';
 const MODE_KEY = 'blind-vision.mode';
+/** Co ostatnio wybrano w Wolnym wyborze (Wyciszenie albo Ćwiczenie). */
+const TARGET_KEY = 'blind-vision.target';
+/** Czy krótkie wprowadzenie głosem już padło (mówimy je tylko przed pierwszą Sesją). */
+const INTRO_SPOKEN_KEY = 'blind-vision.introSpoken';
 const RITUAL_SECONDS = 6;
 
 const radio = (name: string) => document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`);
@@ -48,20 +54,66 @@ const setRadio = (name: string, value: string | null) => {
 
 setRadio('length', localStorage.getItem(LENGTH_KEY));
 setRadio('mode', localStorage.getItem(MODE_KEY));
+
+const isStage = (v: string | null): v is StageId => STAGES.includes(v as StageId);
+const target = (): StageId => {
+  const picked = getRadio('target');
+  return isStage(picked) ? picked : 'swiatlo';
+};
 const syncMode = () => {
-  // Długość serii dotyczy tylko Testu — Nauka pokazuje każdy Bodziec raz.
+  // Wyciszenie nie ma Trybu ani Serii; długość Serii dotyczy tylko Testu.
+  $('ex-pick').closest<HTMLElement>('.free')!.dataset.target = target();
   $('length-label').hidden = getRadio('mode') === 'nauka';
 };
 radio('mode').forEach((r) => r.addEventListener('change', syncMode));
-syncMode();
+
+$('intro-body').innerHTML = renderIntro();
+
+// --- Menu i widoki ekranu startowego: Protokół (domyślny), Ćwiczenia, Statystyki… ---
+
+type View = 'protokol' | 'cwiczenia' | 'statystyki' | 'jak' | 'komendy';
+const menuBtn = $('menu-btn');
+const menu = $('menu');
+let currentView: View = 'protokol';
+
+const setMenu = (open: boolean) => {
+  menu.hidden = !open;
+  menuBtn.setAttribute('aria-expanded', String(open));
+};
+const showView = (v: View) => {
+  currentView = v;
+  document.querySelectorAll<HTMLElement>('#home .view').forEach((el) => (el.hidden = el.dataset.view !== v));
+  menu.querySelectorAll('button').forEach((b) =>
+    b.dataset.go === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'),
+  );
+  setMenu(false);
+  window.scrollTo({ top: 0 });
+};
+menuBtn.addEventListener('click', () => setMenu(menu.hidden));
+document.querySelectorAll<HTMLElement>('[data-go]').forEach((b) =>
+  b.addEventListener('click', () => showView(b.dataset.go as View)),
+);
+document.addEventListener('click', (e) => {
+  if (!menu.hidden && !(e.target as Element).closest('#menu, #menu-btn')) setMenu(false);
+});
+showView('protokol');
 
 const renderHome = () => {
-  $('history').innerHTML = renderHistory(loadHistory());
+  const history = loadHistory();
+  const calm = loadCalm();
+  $('protocol-plan').innerHTML = renderProtocol(protocolPlan(history, calm));
+  $('first-time').hidden = history.length > 0 || calm.length > 0;
+  const stored = localStorage.getItem(TARGET_KEY);
+  $('ex-pick').innerHTML =
+    '<legend class="sr-only">Ćwiczenie</legend>' + renderFreePicker(history, calm, isStage(stored) ? stored : 'swiatlo');
+  radio('target').forEach((r) => r.addEventListener('change', syncMode));
+  syncMode();
+  $('history').innerHTML = renderHistory(history, calm);
   document.getElementById('clear')?.addEventListener('click', () => {
     if (confirm('Usunąć całą historię wyników?')) {
       clearHistory();
       initPointerEffects();
-renderHome();
+      renderHome();
     }
   });
 };
@@ -104,6 +156,8 @@ let ear: OfflineEar | null = null;
 
 let endRequested = false;
 let cancelListening: (() => void) | null = null;
+/** Budzi trwającą ciszę (Wyciszenie ma przerwy do minuty) — przerwanie działa od razu. */
+let wakePause: (() => void) | null = null;
 
 /** Czy Ćwiczący przerwał Sesję — sprawdza i od razu kasuje (przerwanie działa raz). */
 const consumeEnd = (): boolean => {
@@ -116,6 +170,7 @@ const requestEnd = () => {
   endRequested = true;
   stopSpeaking();
   cancelListening?.();
+  wakePause?.();
 };
 
 const listenByVoice = async (exercise?: ExerciseId): Promise<string[]> => {
@@ -194,7 +249,15 @@ const io: SessionIO = {
   },
   pause: async (ms) => {
     if (consumeEnd()) throw new EndSession();
-    await new Promise((r) => setTimeout(r, ms));
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, ms);
+      wakePause = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+    wakePause = null;
+    if (consumeEnd()) throw new EndSession();
   },
   listen: async (exercise): Promise<Heard> => {
     if (consumeEnd()) return ['koniec'];
@@ -211,12 +274,19 @@ const io: SessionIO = {
   },
 };
 
-const start = async () => {
+/** Protokół (prowadzony) albo Wolny wybór (Ćwiczenie lub Wyciszenie z menu). */
+type StartKind = 'protocol' | 'free';
+
+const start = async (kind: StartKind) => {
   unlockAudio();
-  const learning = getRadio('mode') === 'nauka';
+  const picked = target();
+  const learning = kind === 'free' && picked !== 'wyciszenie' && getRadio('mode') === 'nauka';
   const seriesLength = Number(getRadio('length')) || 10;
-  localStorage.setItem(LENGTH_KEY, String(seriesLength));
-  localStorage.setItem(MODE_KEY, learning ? 'nauka' : 'test');
+  if (kind === 'free') {
+    localStorage.setItem(LENGTH_KEY, String(seriesLength));
+    localStorage.setItem(MODE_KEY, getRadio('mode') === 'nauka' ? 'nauka' : 'test');
+    localStorage.setItem(TARGET_KEY, picked);
+  }
   warning.hidden = true;
 
   let micStream: MediaStream | null = null;
@@ -288,10 +358,29 @@ const start = async () => {
   renderStimulus(view, null);
 
   let result: SeriesResult[] = [];
+  let calm: CalmResult | null = null;
   let failed = false;
   try {
-    if (learning) await runLearning(io);
-    else result = await runSession(io, { seriesLength, onSeriesComplete: saveSeries });
+    const intro = !localStorage.getItem(INTRO_SPOKEN_KEY);
+    localStorage.setItem(INTRO_SPOKEN_KEY, '1');
+    const history = loadHistory();
+    if (kind === 'protocol') {
+      const r = await runProtocol(io, {
+        history,
+        calm: loadCalm(),
+        intro,
+        onSeriesComplete: saveSeries,
+        onCalmComplete: saveCalm,
+      });
+      result = r.series;
+      calm = r.calm;
+    } else if (picked === 'wyciszenie') {
+      calm = await runCalmSession(io, { calm: loadCalm(), intro, onCalmComplete: saveCalm });
+    } else if (learning) {
+      await runLearning(io, { intro, exercise: picked });
+    } else {
+      result = await runSession(io, { seriesLength, history, intro, exercise: picked, onSeriesComplete: saveSeries });
+    }
   } catch (e) {
     failed = true;
     if (e instanceof MicrophoneDenied && e.message === 'service-not-allowed') {
@@ -317,32 +406,35 @@ const start = async () => {
   if (failed || learning) {
     home.hidden = false;
     initPointerEffects();
-renderHome();
+    renderHome();
     return;
   }
-  $('summary-body').innerHTML = renderSummary(result);
+  // W podsumowaniu tylko pełne Wyciszenie — krótkie jest wstępem do Serii.
+  $('summary-body').innerHTML = renderSummary(result, calm?.kind === 'full' ? calm : null);
   summary.hidden = false;
 };
 
 const iris = $('start');
 let starting = false;
-const startOnce = () => {
+const startOnce = (kind: StartKind) => {
   if (starting) return;
   starting = true;
-  void start().catch((e) => {
+  void start(kind).catch((e) => {
     console.error(e);
     starting = false;
   });
 };
-iris.addEventListener('click', startOnce);
+iris.addEventListener('click', () => startOnce('protocol'));
+$('start-free').addEventListener('click', () => startOnce('free'));
 $('back').addEventListener('click', () => {
   summary.hidden = true;
   home.hidden = false;
   initPointerEffects();
-renderHome();
+  renderHome();
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !stage.hidden) requestEnd();
+  if (e.key === 'Escape' && !menu.hidden) setMenu(false);
   if (isSpaceGesture(e)) {
     e.preventDefault();
     gestures.down();
@@ -350,9 +442,11 @@ document.addEventListener('keydown', (e) => {
   }
   // Spacja na ekranie startowym = Start (poza przyciskami i polami, które obsługują ją same).
   const onControl = e.target instanceof Element && e.target.closest('button, input, summary, select, textarea');
-  if (e.key === ' ' && !home.hidden && !starting && !onControl) {
+  if (e.key === ' ' && !home.hidden && !starting && !onControl && menu.hidden) {
+    if (currentView === 'protokol') startOnce('protocol');
+    else if (currentView === 'cwiczenia') startOnce('free');
+    else return;
     e.preventDefault();
-    startOnce();
   }
 });
 document.addEventListener('keyup', (e) => {

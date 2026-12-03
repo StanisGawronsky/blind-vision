@@ -1,4 +1,5 @@
 import { EXERCISES, type ExerciseId } from './exercises';
+import { choicesOf } from './progress';
 import { hits, type SeriesResult } from './session';
 
 export interface Confusion {
@@ -36,11 +37,8 @@ export const confusions = (series: SeriesResult[]): Confusion[] => {
   return [...map.values()].sort((a, b) => b.count - a.count);
 };
 
-/** Poziom zgadywania: odsetek Trafień, jaki dałoby samo zgadywanie (1 / liczba Bodźców). */
-export const chanceRate = (exerciseId: ExerciseId): number => {
-  const ex = EXERCISES.find((e) => e.id === exerciseId);
-  return ex ? 1 / ex.stimuli.length : 0;
-};
+/** Poziom zgadywania Serii: odsetek Trafień, jaki dałoby samo zgadywanie (1 / Bodźce w grze). */
+export const chanceRate = (s: SeriesResult): number => 1 / choicesOf(s);
 
 export const hitRate = (s: SeriesResult): number => (s.trials.length ? hits(s) / s.trials.length : 0);
 
@@ -51,7 +49,8 @@ export interface ExerciseSummary {
   trials: number;
   /** Trafienia / Próby ze wszystkich Serii tego Ćwiczenia; null, gdy nie było Prób. */
   hitRate: number | null;
-  chance: number;
+  /** Poziom zgadywania tych Prób (Serie na różnych Poziomach — średnia ważona Próbami). */
+  chance: number | null;
 }
 
 /** Podsumowanie każdego Ćwiczenia (w stałej kolejności), także tych bez Serii. */
@@ -60,12 +59,13 @@ export const summarizeByExercise = (series: SeriesResult[]): ExerciseSummary[] =
     const own = series.filter((s) => s.exerciseId === ex.id);
     const trials = own.reduce((n, s) => n + s.trials.length, 0);
     const hit = own.reduce((n, s) => n + hits(s), 0);
+    const chance = own.reduce((n, s) => n + chanceRate(s) * s.trials.length, 0);
     return {
       exerciseId: ex.id,
       name: ex.name,
       series: own.length,
       trials,
       hitRate: trials ? hit / trials : null,
-      chance: chanceRate(ex.id),
+      chance: trials ? chance / trials : null,
     };
   });

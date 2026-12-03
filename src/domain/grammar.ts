@@ -53,8 +53,15 @@ const COMMANDS = [
   'yes', 'no',
 ];
 
+// Światło: jasno/ciemno z odmianą i bliskoznacznymi (biały, czarny, światło, ciemność).
+const LIGHT = [
+  'jasno', 'jasny', 'jasne', 'jasna', 'jasność', 'biały', 'białe', 'biała', 'światło',
+  'ciemno', 'ciemny', 'ciemne', 'ciemna', 'ciemność', 'czarny', 'czarne', 'czarna',
+];
+
 // Odpowiedzi po angielsku: polski model zna tylko część (nie zna np. „yellow”).
 const ANSWERS: Record<ExerciseId, string[]> = {
+  swiatlo: [...LIGHT, 'white', 'black', 'dark', 'light', 'bright'],
   kolory: [...COLORS, 'red', 'orange', 'green', 'blue', 'violet'],
   ksztalty: [...SHAPES, 'star', 'heart', 'square', 'cross'],
   napisy: LETTERS,

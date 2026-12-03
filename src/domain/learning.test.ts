@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EXERCISES, exerciseById } from './exercises';
 import { parseLearningUtterance } from './parse';
 import { allPhrases, splitSegments } from './phrases';
-import { runLearning, type Gesture, type SessionIO } from './session';
+import { runLearning, SPOKEN_INTRO, type Gesture, type SessionIO } from './session';
 
 const scriptedIO = (script: Array<string | { gesture: Gesture }>) => {
   const said: string[] = [];
@@ -44,15 +44,16 @@ describe('parseLearningUtterance', () => {
 
 describe('runLearning', () => {
   const dalej = (n: number) => Array<string>(n).fill('dalej');
-  const [k, s, n] = EXERCISES.map((e) => e.stimuli.length);
+  const [l, k, s, n] = EXERCISES.map((e) => e.stimuli.length);
 
   it('pokazuje każdy Bodziec po kolei z nazwą, przez wszystkie Ćwiczenia', async () => {
-    const { io, said, shown } = scriptedIO([...dalej(k), 'tak', ...dalej(s), 'tak', ...dalej(n)]);
+    const { io, said, shown } = scriptedIO([...dalej(l), 'tak', ...dalej(k), 'tak', ...dalej(s), 'tak', ...dalej(n)]);
     await runLearning(io);
 
     const stimuli = EXERCISES.flatMap((e) => e.stimuli);
     expect(shown.filter((x) => x !== null)).toEqual(stimuli.map((x) => x.id));
     stimuli.forEach((x) => expect(said).toContain(x.present));
+    expect(said).toContain('Teraz jest jasno.');
     expect(said).toContain('To jest czerwony.');
     expect(said).toContain('To jest gwiazda.');
     expect(said).toContain('To jest litera A.');
@@ -63,7 +64,7 @@ describe('runLearning', () => {
     const { io, said } = scriptedIO(['powtórz', 'hmm', 'dalej', 'koniec']);
     await runLearning(io);
 
-    expect(said.filter((t) => t === 'To jest czerwony.')).toHaveLength(2);
+    expect(said.filter((t) => t === 'Teraz jest jasno.')).toHaveLength(2);
     expect(said).toContain('Powiedz dalej albo powtórz.');
     expect(said.at(-1)).toBe('Koniec nauki.');
   });
@@ -72,23 +73,27 @@ describe('runLearning', () => {
     const { io, said, shown } = scriptedIO([{ gesture: 'double' }, { gesture: 'tap' }, { gesture: 'hold' }]);
     await runLearning(io);
 
-    expect(said.filter((t) => t === 'To jest czerwony.')).toHaveLength(2);
-    expect(shown.filter((x) => x !== null)).toEqual(['czerwony', 'pomaranczowy']);
+    expect(said.filter((t) => t === 'Teraz jest jasno.')).toHaveLength(2);
+    expect(shown.filter((x) => x !== null)).toEqual(['jasno', 'ciemno']);
     expect(said.at(-1)).toBe('Koniec nauki.');
   });
 
   it('„nie” po Ćwiczeniu powtarza Naukę tego samego Ćwiczenia', async () => {
-    const { io, said, shown } = scriptedIO([...dalej(k), 'nie', ...dalej(k), 'koniec']);
+    const { io, said, shown } = scriptedIO([...dalej(l), 'nie', ...dalej(l), 'koniec']);
     await runLearning(io);
 
-    expect(said).toContain('Powtarzamy kolory.');
-    expect(shown.filter((x) => x !== null)).toHaveLength(2 * k);
+    expect(said).toContain('Powtarzamy światło.');
+    expect(shown.filter((x) => x !== null)).toHaveLength(2 * l);
   });
 
   it('każdy odcinek, który Nauka mówi, ma nagranie', async () => {
     const known = new Set(allPhrases());
-    const { io, said } = scriptedIO(['powtórz', 'hmm', ...dalej(k), 'czerwony', 'tak', ...dalej(s), 'tak', ...dalej(n)]);
-    await runLearning(io);
+    const { io, said } = scriptedIO([
+      'powtórz', 'hmm', ...dalej(l), 'nie', ...dalej(l), 'tak',
+      ...dalej(k - 1), 'czerwony', 'tak', ...dalej(s), 'tak', ...dalej(n),
+    ]);
+    await runLearning(io, { intro: true });
+    expect(said[0]).toBe(SPOKEN_INTRO);
     for (const segment of said.flatMap(splitSegments)) expect(known, segment).toContain(segment);
   });
 });

@@ -26,73 +26,117 @@
     </div>
 
     <main id="home" class="screen">
+      <button id="menu-btn" class="menu-btn metal" aria-label="Menu" aria-expanded="false" aria-controls="menu">
+        <span></span><span></span><span></span>
+      </button>
+      <nav id="menu" class="menu panel metal" hidden>
+        <button data-go="protokol"><b>Protokół</b><small>prowadzony trening krok po kroku</small></button>
+        <button data-go="cwiczenia"><b>Ćwiczenia</b><small>wolny wybór, nauka i test</small></button>
+        <button data-go="statystyki"><b>Statystyki</b><small>wyniki, poziomy, pomyłki</small></button>
+        <button data-go="jak"><b>Jak ćwiczyć</b><small>czym to jest i jak robić postęp</small></button>
+        <button data-go="komendy"><b>Komendy i gesty</b><small>co mówić, jak stukać</small></button>
+      </nav>
+
       <header class="hero reveal">
         <div class="eyebrow"><span class="pulse-dot"></span> Trening percepcji · metoda pani Burgi</div>
         <h1 class="chrome">BLIND VISION</h1>
         <p class="lead">
-          Widzenie przy zasłoniętych oczach: <b>Kolory</b> <span class="arrow">→</span> <b>Kształty</b>
-          <span class="arrow">→</span> <b>Napisy</b>. Po kliknięciu „Start” wszystko dzieje się głosem.
+          Widzenie przy zasłoniętych oczach. Lektor prowadzi Cię krok po kroku:
+          <b>Wyciszenie</b> <span class="arrow">→</span> <b>Światło</b> <span class="arrow">→</span> <b>Kolory</b>
+          <span class="arrow">→</span> <b>Kształty</b> <span class="arrow">→</span> <b>Napisy</b>.
         </p>
       </header>
 
       <div id="warning" class="warning reveal" hidden></div>
 
-      <section class="console panel metal reveal" style="--d: 1">
-        <div class="console-left">
-          <fieldset class="switch metal" id="mode-switch">
-            <legend class="label">Tryb</legend>
-            <span class="switch-thumb" aria-hidden="true"></span>
-            <label><input type="radio" name="mode" value="nauka" /><span>Nauka</span></label>
-            <label><input type="radio" name="mode" value="test" checked /><span>Test</span></label>
-          </fieldset>
-
-          <p class="mode-desc" data-mode="nauka">
-            Każdy kolor, kształt i litera po kolei, z nazwą: <i>„To jest czerwony”</i>.
-            Mówisz <b>„dalej”</b> albo stukasz w ekran, gdy chcesz następny. Nic nie zgadujesz, nic się nie liczy.
-          </p>
-          <p class="mode-desc" data-mode="test">
-            Serie prób: głos mówi <i>„Kolor gotowy”</i>, Ty mówisz, co widzisz.
-            Od razu słyszysz, czy trafiłeś — wynik porównasz z poziomem zgadywania.
-          </p>
-
-          <fieldset id="length-label" class="segments metal">
-            <legend class="label">Długość serii</legend>
-            <label><input type="radio" name="length" value="5" /><span>5</span></label>
-            <label><input type="radio" name="length" value="10" checked /><span>10</span></label>
-            <label><input type="radio" name="length" value="20" /><span>20</span></label>
-          </fieldset>
-        </div>
-
-        <div class="orb">
-          <button id="start" class="iris" aria-label="Start — rozpocznij sesję">
-            <span class="iris-bezel metal" aria-hidden="true"></span>
-            <span class="iris-disc" aria-hidden="true">
-              <span class="iris-fibers"></span>
-              <span class="pupil"><span class="glint"></span></span>
-            </span>
-          </button>
-          <div class="orb-caption">
-            <span class="orb-title">Start</span>
-            <span class="orb-sub">kliknij oko albo naciśnij <kbd>spację</kbd></span>
-            <span class="speech-status" id="speech-status" hidden></span>
+      <section class="view" data-view="protokol">
+        <section class="console protocol panel metal reveal" style="--d: 1">
+          <div class="console-left" id="protocol-plan"></div>
+          <div class="orb">
+            <button id="start" class="iris" aria-label="Start — rozpocznij sesję Protokołu">
+              <span class="iris-bezel metal" aria-hidden="true"></span>
+              <span class="iris-disc" aria-hidden="true">
+                <span class="iris-fibers"></span>
+                <span class="pupil"><span class="glint"></span></span>
+              </span>
+            </button>
+            <div class="orb-caption">
+              <span class="orb-title">Start</span>
+              <span class="orb-sub">kliknij oko albo naciśnij <kbd>spację</kbd></span>
+              <span class="speech-status" id="speech-status" hidden></span>
+            </div>
           </div>
-        </div>
-
-        <details class="howto">
-          <summary>Jak to działa</summary>
-          <ul>
-            <li>Po starcie masz kilka sekund na założenie opaski — głos powie, kiedy zaczynamy.</li>
-            <li>Odpowiadaj po polsku lub po angielsku (np. „czerwony”, „red”, „A jak Adam”).</li>
-            <li>Komendy: <b>„powtórz”</b>, <b>„koniec”</b>; w Nauce <b>„dalej”</b>; po serii <b>„tak”</b> (dalej) albo <b>„nie”</b> / <b>„powtórz”</b> (jeszcze raz).</li>
-            <li>Bez słów — stuknięcie w ekran albo <kbd>spacja</kbd>: <b>raz</b> = dalej (w Teście tylko po serii), <b>dwa razy</b> = powtórz, <b>przytrzymanie</b> = koniec.</li>
-            <li>Klawisz <kbd>Esc</kbd> kończy sesję.</li>
-          </ul>
-        </details>
+        </section>
+        <button class="link first-time reveal" id="first-time" data-go="jak" hidden style="--d: 2">
+          Pierwszy raz? Przeczytaj, jak ćwiczyć →
+        </button>
       </section>
 
-      <section class="panel metal reveal" style="--d: 2">
-        <h2 class="label">Historia</h2>
-        <div id="history"></div>
+      <section class="view" data-view="cwiczenia" hidden>
+        <section class="console free panel metal">
+          <div class="console-left">
+            <h2 class="label">Wolny wybór</h2>
+            <fieldset id="ex-pick" class="ex-pick"><legend class="sr-only">Ćwiczenie</legend></fieldset>
+
+            <fieldset class="switch metal" id="mode-switch">
+              <legend class="label">Tryb</legend>
+              <span class="switch-thumb" aria-hidden="true"></span>
+              <label><input type="radio" name="mode" value="nauka" /><span>Nauka</span></label>
+              <label><input type="radio" name="mode" value="test" checked /><span>Test</span></label>
+            </fieldset>
+
+            <p class="mode-desc" data-mode="nauka">
+              Każdy bodziec po kolei, z nazwą: <i>„To jest czerwony”</i>.
+              Mówisz <b>„dalej”</b> albo stukasz w ekran, gdy chcesz następny. Nic nie zgadujesz, nic się nie liczy.
+            </p>
+            <p class="mode-desc" data-mode="test">
+              Serie prób na Twoim bieżącym poziomie: głos mówi <i>„Kolor gotowy”</i>, Ty mówisz, co widzisz.
+              Wyniki liczą się też w Protokole.
+            </p>
+            <p class="mode-desc" data-mode="calm">
+              Pełne wyciszenie z dłońmi w ciemności, ok. 10 minut. Lektor prowadzi, na koniec pyta, czy coś zauważyłeś.
+            </p>
+
+            <fieldset id="length-label" class="segments metal">
+              <legend class="label">Długość serii</legend>
+              <label><input type="radio" name="length" value="5" /><span>5</span></label>
+              <label><input type="radio" name="length" value="10" checked /><span>10</span></label>
+              <label><input type="radio" name="length" value="20" /><span>20</span></label>
+            </fieldset>
+          </div>
+          <div class="free-start">
+            <button id="start-free" class="btn-start metal"><span class="btn-label">Start</span></button>
+          </div>
+        </section>
+      </section>
+
+      <section class="view" data-view="statystyki" hidden>
+        <section class="panel metal reveal">
+          <h2 class="label">Statystyki</h2>
+          <div id="history"></div>
+        </section>
+      </section>
+
+      <section class="view" data-view="jak" hidden>
+        <section class="panel metal intro reveal">
+          <h2 class="label">Jak ćwiczyć</h2>
+          <div id="intro-body" class="intro-body"></div>
+        </section>
+      </section>
+
+      <section class="view" data-view="komendy" hidden>
+        <section class="panel metal howto reveal">
+          <h2 class="label">Komendy i gesty</h2>
+          <ul>
+            <li>Po starcie masz kilka sekund na założenie opaski — głos powie, kiedy zaczynamy.</li>
+            <li>Odpowiadaj po polsku lub po angielsku (np. „jasno”, „czerwony”, „red”, „A jak Adam”).</li>
+            <li>Głos mówi, z czego wybierać (<i>„Do wyboru: czerwony albo niebieski”</i>); nazwa spoza tej listy się nie liczy.</li>
+            <li>Komendy: <b>„powtórz”</b>, <b>„koniec”</b>; w Nauce <b>„dalej”</b>; po serii <b>„tak”</b> albo <b>„nie”</b>.</li>
+            <li>W Protokole po serii: <b>„tak”</b> — jeszcze jedna, <b>„nie”</b> — koniec na dziś. Po opanowaniu ćwiczenia lektor zaproponuje następne.</li>
+            <li>W czasie wyciszenia nic nie mówisz; <b>przytrzymanie</b> albo <kbd>Esc</kbd> kończy.</li>
+            <li>Bez słów — stuknięcie w ekran albo <kbd>spacja</kbd>: <b>raz</b> = dalej (w Teście tylko po serii), <b>dwa razy</b> = powtórz, <b>przytrzymanie</b> = koniec.</li>
+          </ul>
+        </section>
       </section>
     </main>
 

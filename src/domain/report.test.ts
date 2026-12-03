@@ -21,18 +21,20 @@ it('zlicza Pomyłki z wielu Serii, od najczęstszych', () => {
   ]);
 });
 
-it('Poziom zgadywania to 1 / liczba Bodźców', () => {
-  expect(chanceRate('kolory')).toBeCloseTo(1 / 6);
-  expect(chanceRate('ksztalty')).toBeCloseTo(1 / 6);
-  expect(chanceRate('napisy')).toBeCloseTo(1 / 10);
+it('Poziom zgadywania to 1 / Bodźce w grze; stare Serie, sprzed Poziomów, miały wszystkie', () => {
+  expect(chanceRate({ ...kolory(t('czerwony', 'czerwony')), choices: 2 })).toBeCloseTo(1 / 2);
+  expect(chanceRate({ ...kolory(t('czerwony', 'czerwony')), choices: 4 })).toBeCloseTo(1 / 4);
+  expect(chanceRate(kolory(t('czerwony', 'czerwony')))).toBeCloseTo(1 / 6);
+  expect(chanceRate({ exerciseId: 'napisy', startedAt: '', planned: 1, trials: [] })).toBeCloseTo(1 / 10);
 });
 
-it('podsumowuje każde Ćwiczenie, ważąc liczbą Prób', () => {
-  const [k, s, n] = summarizeByExercise([
+it('podsumowuje każde Ćwiczenie, ważąc liczbą Prób (także Poziom zgadywania)', () => {
+  const [l, k, s] = summarizeByExercise([
     kolory(t('czerwony', 'czerwony'), t('zolty', 'zielony'), t('zielony', 'zielony'), t('niebieski', 'zolty')),
-    kolory(t('czerwony', 'czerwony'), t('zolty', 'zolty')),
+    { ...kolory(t('czerwony', 'czerwony'), t('niebieski', 'niebieski')), choices: 2 },
   ]);
+  expect(l).toMatchObject({ exerciseId: 'swiatlo', series: 0, trials: 0, hitRate: null, chance: null });
   expect(k).toMatchObject({ exerciseId: 'kolory', series: 2, trials: 6, hitRate: 4 / 6 });
+  expect(k.chance).toBeCloseTo((4 * (1 / 6) + 2 * (1 / 2)) / 6);
   expect(s).toMatchObject({ exerciseId: 'ksztalty', series: 0, trials: 0, hitRate: null });
-  expect(n.chance).toBeCloseTo(0.1);
 });
