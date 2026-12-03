@@ -3,6 +3,7 @@
 // późniejszej Sesji Protokołu. Na podstawie ćwiczenia startowego, które Dalia Burgoin opisuje
 // w materiałach Mindsight (m.in. „Mindsight At Home Tips”) — własnymi słowami. Rozszerzenie na
 // przedmioty robimy na siedząco, w zasięgu ręki: wstawanie w opasce grozi upadkiem.
+import { splitSegments } from './segments';
 import { askYesNo, type SessionIO } from './session';
 
 /** Jedno polecenie lektora i cisza po nim (czas na wykonanie). */
@@ -15,7 +16,7 @@ export interface CalmResult {
   startedAt: string;
   /** Pełne (Etap Protokołu, ok. 10 min) albo krótkie (wstęp do Sesji, ok. 2 min). */
   kind: 'full' | 'short';
-  /** Czy lektor doprowadził Wyciszenie do końca (bez „koniec” i przytrzymania). */
+  /** Czy lektor doprowadził Wyciszenie do końca (bez „koniec” i zakończenia z Pauzy). */
   completed: boolean;
   /** Odpowiedź na pytanie po pełnym Wyciszeniu: czy Ćwiczący coś zauważył; null bez pytania. */
   noticed: boolean | null;
@@ -63,6 +64,23 @@ export const CALM_SHORT: CalmStep[] = [
 export const NOTICE_QUESTION =
   'Czy gdy dłoń się poruszała, pojawił się cień, poświata albo zarys dłoni? Powiedz tak albo nie.';
 
+/**
+ * Oddech między zdaniami spokojnej narracji (ms): po dwukropku krótszy, po zdaniu dłuższy.
+ * Zwykła mowa Sesji ma ok. pół sekundy — w transie to za szybko.
+ */
+export const CALM_GAP_MS = { colon: 700, sentence: 1500 };
+
+/** Mówi tekst zdanie po zdaniu, z ciszą między zdaniami (przerywalną jak każda cisza). */
+export const sayCalmly = async (io: SessionIO, text: string): Promise<void> => {
+  const segments = splitSegments(text);
+  for (let i = 0; i < segments.length; i++) {
+    await io.say(segments[i]);
+    if (i < segments.length - 1) {
+      await io.pause(segments[i].endsWith(':') ? CALM_GAP_MS.colon : CALM_GAP_MS.sentence);
+    }
+  }
+};
+
 /** Ile ukończonych pełnych Wyciszeń zalicza Etap także bez „tak” — wrażenia przychodzą z czasem. */
 export const CALM_ATTEMPTS_TO_PASS = 3;
 
@@ -92,7 +110,7 @@ export const runCalm = async (
   const result: CalmResult = { startedAt: now().toISOString(), kind, completed: false, noticed: null };
   try {
     for (const step of kind === 'full' ? CALM_FULL : CALM_SHORT) {
-      await io.say(step.say);
+      await sayCalmly(io, step.say);
       await io.pause(step.pauseSec * 1000);
     }
     result.completed = true;
@@ -102,7 +120,7 @@ export const runCalm = async (
       result.noticed = answer === 'yes';
       const history = options.history ?? [];
       const justPassed = !calmPassed(history) && calmPassed([...history, result]);
-      await io.say(noticeReply(result.noticed, justPassed));
+      await sayCalmly(io, noticeReply(result.noticed, justPassed));
     }
   } finally {
     options.onDone?.(result);

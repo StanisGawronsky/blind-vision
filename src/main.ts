@@ -1,7 +1,8 @@
 import type { CalmResult } from './domain/calm';
 import type { ExerciseId } from './domain/exercises';
-import { BLINDFOLD_PROMPT } from './domain/phrases';
-import { protocolPlan, runCalmSession, runProtocol, STAGES, type StageId } from './domain/protocol';
+import { pausable } from './domain/pause';
+import { BLINDFOLD_PROMPT, PAUSED_PROMPT, RESUMED_PROMPT } from './domain/phrases';
+import { protocolPlan, protocolStage, runCalmSession, runProtocol, stageName, STAGES, type StageId } from './domain/protocol';
 import { EndSession, runLearning, runSession, type Gesture, type Heard, type SessionIO, type SeriesResult } from './domain/session';
 import { renderStimulus } from './browser/display';
 import { initPointerEffects } from './browser/effects';
@@ -9,6 +10,7 @@ import { gestureRecognizer } from './browser/gestures';
 import { clearHistory, loadCalm, loadHistory, saveCalm, saveSeries } from './browser/history';
 import { loadOfflineModel, openOfflineEar, type OfflineEar } from './browser/offline-speech';
 import { runRitual } from './browser/ritual';
+import { duckMusic, startMusic, stopMusic } from './browser/music';
 import { playCue, playTick, unlockAudio } from './browser/sounds';
 import { esc, renderFreePicker, renderHistory, renderIntro, renderProtocol, renderSummary } from './browser/ui';
 import { initVoice, listenOnce, MicrophoneDenied, speechSupportHere } from './browser/speech';
@@ -41,6 +43,18 @@ const LENGTH_KEY = 'blind-vision.seriesLength';
 const MODE_KEY = 'blind-vision.mode';
 /** Co ostatnio wybrano w Wolnym wyborze (Wyciszenie albo Ćwiczenie). */
 const TARGET_KEY = 'blind-vision.target';
+/** Muzyka transu w Protokole i Wyciszeniu: domyślnie włączona, „0” — wyłączona. */
+const MUSIC_KEY = 'blind-vision.music';
+const musicOn = () => localStorage.getItem(MUSIC_KEY) !== '0';
+const musicToggles = [...document.querySelectorAll<HTMLInputElement>('.music-on')];
+const syncMusicToggles = () => musicToggles.forEach((t) => (t.checked = musicOn()));
+musicToggles.forEach((t) =>
+  t.addEventListener('change', () => {
+    localStorage.setItem(MUSIC_KEY, t.checked ? '1' : '0');
+    syncMusicToggles();
+  }),
+);
+syncMusicToggles();
 /** Czy krótkie wprowadzenie głosem już padło (mówimy je tylko przed pierwszą Sesją). */
 const INTRO_SPOKEN_KEY = 'blind-vision.introSpoken';
 const RITUAL_SECONDS = 6;
@@ -206,22 +220,25 @@ const listenByKeyboard = (): Promise<string[]> =>
   });
 
 // --- Gesty: stuknięcie w ekran albo spacja ---
-// Przytrzymanie kończy od razu (jak Esc). Stuknięcie i podwójne trafiają do nasłuchu;
-// gest w trakcie mówienia czeka na najbliższy nasłuch, ale przepada przy nowym Bodźcu.
+// Przytrzymanie wstrzymuje Sesję (jak Esc); w Pauzie stuknięcie wznawia, a przytrzymanie
+// kończy. Stuknięcie i podwójne trafiają do nasłuchu; gest w trakcie mówienia czeka na
+// najbliższy nasłuch, ale przepada przy nowym Bodźcu.
 
 let gestureWaiter: ((g: Gesture) => void) | null = null;
 let pendingGesture: Gesture | null = null;
 
 const onGesture = (g: Gesture) => {
   if (stage.hidden) return;
-  if (g === 'hold') return requestEnd();
+  if (resuming) return g === 'hold' ? pauseSession() : undefined;
+  if (pauseControl.paused) return g === 'hold' ? endFromPause() : void resumeSession();
+  if (g === 'hold') return pauseSession();
   if (gestureWaiter) gestureWaiter(g);
   else pendingGesture = g;
 };
 const gestures = gestureRecognizer(onGesture);
 
 stage.addEventListener('pointerdown', (e) => {
-  if ((e.target as HTMLElement).closest('form')) return;
+  if ((e.target as HTMLElement).closest('form, button, label')) return; // przyciski Pauzy to nie gesty
   e.preventDefault();
   gestures.down();
 });
@@ -236,6 +253,7 @@ const io: SessionIO = {
   show: (s) => {
     pendingGesture = null;
     renderStimulus(view, s);
+    stage.classList.toggle('idle', !s); // bez Bodźca — ambientowe tło
   },
   // Po przerwaniu (przytrzymanie, Esc) pierwsze wywołanie IO kończy Sesję; jej zamknięcie
   // („Koniec sesji. Podsumowanie…”) idzie już normalnie — Ćwiczący w opasce je słyszy.
@@ -267,12 +285,89 @@ const io: SessionIO = {
       return g;
     }
     const gesture = new Promise<Gesture>((r) => (gestureWaiter = r));
-    const heard = await Promise.race([keyboardMode ? listenByKeyboard() : listenByVoice(exercise), gesture]);
+    duckMusic(true); // mniej muzyki w mikrofonie
+    const heard = await Promise.race([keyboardMode ? listenByKeyboard() : listenByVoice(exercise), gesture]).finally(
+      () => duckMusic(false),
+    );
     gestureWaiter = null;
     if (typeof heard === 'string') cancelListening?.(); // gest wygrał — zamykamy nasłuch
     return consumeEnd() ? ['koniec'] : heard;
   },
 };
+
+// --- Pauza: zatrzymanie Sesji w dowolnej chwili i wznowienie w tym samym miejscu ---
+
+const { io: sessionIO, control: pauseControl } = pausable(io, {
+  interrupt: () => {
+    stopSpeaking();
+    cancelListening?.();
+    wakePause?.();
+  },
+});
+
+const pausedPanel = $('paused');
+/** Czy trwa Sesja (od końca odliczania do zamknięcia) — tylko wtedy jest co wstrzymać. */
+let inSession = false;
+/** Czy ta Sesja ma muzykę transu (Protokół, Wyciszenie) i czy właśnie gra. */
+let musicEligible = false;
+let sessionMusic = false;
+/** Trwa „Wznawiam.” — Sesja ruszy, gdy padnie. */
+let resuming = false;
+let wakeLock: WakeLockSentinel | null = null;
+
+const keepAwake = async () => {
+  if (!wakeLock || wakeLock.released) wakeLock = (await navigator.wakeLock?.request('screen').catch(() => null)) ?? null;
+};
+
+const showPaused = (on: boolean) => {
+  pausedPanel.hidden = !on;
+  stage.classList.toggle('paused', on);
+};
+
+/** Przytrzymanie, Esc, wyjście z pełnego ekranu albo z aplikacji: Pauza zamiast końca. */
+const pauseSession = () => {
+  if (!inSession || (pauseControl.paused && !resuming)) return;
+  resuming = false;
+  pauseControl.pause();
+  stopSpeaking(); // także „Wznawiam.”, jeśli pauza przyszła w trakcie
+  mic.classList.remove('on');
+  showPaused(true);
+  if (sessionMusic) stopMusic(1.5);
+  sessionMusic = false;
+  void speak(PAUSED_PROMPT);
+};
+
+const resumeSession = async () => {
+  if (!inSession || !pauseControl.paused || resuming) return;
+  resuming = true;
+  showPaused(false);
+  unlockAudio();
+  if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.().catch(() => {});
+  await keepAwake();
+  sessionMusic = musicEligible && musicOn();
+  if (sessionMusic) startMusic(3);
+  stopSpeaking();
+  await speak(RESUMED_PROMPT);
+  if (!resuming) return; // w międzyczasie znów pauza
+  resuming = false;
+  pauseControl.resume();
+};
+
+/** Zakończenie z Pauzy: Sesja zamyka się jak po „koniec” (zapis, „Koniec sesji”, podsumowanie). */
+const endFromPause = () => {
+  if (!inSession || !pauseControl.paused) return;
+  resuming = false;
+  showPaused(false);
+  requestEnd();
+  pauseControl.resume({ recap: false });
+};
+
+$('pause-btn').addEventListener('click', pauseSession);
+$('resume').addEventListener('click', () => void resumeSession());
+$('end-session').addEventListener('click', endFromPause);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pauseSession();
+});
 
 /** Protokół (prowadzony) albo Wolny wybór (Ćwiczenie lub Wyciszenie z menu). */
 type StartKind = 'protocol' | 'free';
@@ -326,7 +421,7 @@ const start = async (kind: StartKind) => {
 
   endRequested = false;
   await document.documentElement.requestFullscreen?.().catch(() => {});
-  const wakeLock = await navigator.wakeLock?.request('screen').catch(() => null);
+  await keepAwake();
 
   // Oko się zamyka, ekran gaśnie, potem odliczanie na założenie opaski.
   iris.classList.add('closing');
@@ -334,6 +429,10 @@ const start = async (kind: StartKind) => {
   await new Promise((r) => setTimeout(r, 900));
   home.hidden = true;
   summary.hidden = true;
+  // Muzyka transu wchodzi razem z odliczaniem: Protokół i Wyciszenie, nie zwykłe Serie.
+  musicEligible = kind === 'protocol' || picked === 'wyciszenie';
+  sessionMusic = musicEligible && musicOn();
+  if (sessionMusic) startMusic();
   const outcome = await runRitual($('ritual'), RITUAL_SECONDS, {
     speak: () => speak(BLINDFOLD_PROMPT),
     tick: (last) => playTick(last),
@@ -342,10 +441,12 @@ const start = async (kind: StartKind) => {
   document.body.classList.remove('dimming');
   if (outcome === 'cancel') {
     stopSpeaking();
+    stopMusic(1);
     ear?.close();
     ear = null;
     micStream?.getTracks().forEach((t) => t.stop());
     await wakeLock?.release().catch(() => {});
+    wakeLock = null;
     if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
     home.hidden = false;
     starting = false;
@@ -354,8 +455,16 @@ const start = async (kind: StartKind) => {
   stopSpeaking();
   gestures.reset();
   pendingGesture = null;
+  const sessionHistory = loadHistory();
+  $('paused-what').textContent =
+    kind === 'protocol'
+      ? `Protokół · ${stageName(protocolStage(sessionHistory, loadCalm()))}`
+      : stageName(picked) + (learning ? ' · nauka' : '');
+  stage.dataset.music = musicEligible ? 'yes' : 'no';
+  showPaused(false);
   stage.hidden = false;
-  renderStimulus(view, null);
+  io.show(null);
+  inSession = true;
 
   let result: SeriesResult[] = [];
   let calm: CalmResult | null = null;
@@ -363,9 +472,9 @@ const start = async (kind: StartKind) => {
   try {
     const intro = !localStorage.getItem(INTRO_SPOKEN_KEY);
     localStorage.setItem(INTRO_SPOKEN_KEY, '1');
-    const history = loadHistory();
+    const history = sessionHistory;
     if (kind === 'protocol') {
-      const r = await runProtocol(io, {
+      const r = await runProtocol(sessionIO, {
         history,
         calm: loadCalm(),
         intro,
@@ -375,11 +484,11 @@ const start = async (kind: StartKind) => {
       result = r.series;
       calm = r.calm;
     } else if (picked === 'wyciszenie') {
-      calm = await runCalmSession(io, { calm: loadCalm(), intro, onCalmComplete: saveCalm });
+      calm = await runCalmSession(sessionIO, { calm: loadCalm(), intro, onCalmComplete: saveCalm });
     } else if (learning) {
-      await runLearning(io, { intro, exercise: picked });
+      await runLearning(sessionIO, { intro, exercise: picked });
     } else {
-      result = await runSession(io, { seriesLength, history, intro, exercise: picked, onSeriesComplete: saveSeries });
+      result = await runSession(sessionIO, { seriesLength, history, intro, exercise: picked, onSeriesComplete: saveSeries });
     }
   } catch (e) {
     failed = true;
@@ -393,10 +502,16 @@ const start = async (kind: StartKind) => {
       showWarning(`Błąd: ${esc(String(e))}`);
     }
   } finally {
+    inSession = false;
+    resuming = false;
+    pauseControl.resume({ recap: false }); // na wszelki wypadek: następna Sesja startuje bez pauzy
+    showPaused(false);
+    stopMusic(5);
     ear?.close();
     ear = null;
     micStream?.getTracks().forEach((t) => t.stop());
     await wakeLock?.release().catch(() => {});
+    wakeLock = null;
     if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
     stage.hidden = true;
     mic.classList.remove('on');
@@ -433,7 +548,10 @@ $('back').addEventListener('click', () => {
   renderHome();
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !stage.hidden) requestEnd();
+  if (e.key === 'Escape' && !stage.hidden) {
+    if (pauseControl.paused && !resuming) endFromPause();
+    else pauseSession();
+  }
   if (e.key === 'Escape' && !menu.hidden) setMenu(false);
   if (isSpaceGesture(e)) {
     e.preventDefault();
@@ -452,9 +570,9 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('keyup', (e) => {
   if (isSpaceGesture(e)) gestures.up();
 });
-// Wyjście z pełnego ekranu (Esc w Chrome) też kończy sesję.
+// Wyjście z pełnego ekranu (Esc w Chrome, gest „wstecz” w telefonie) wstrzymuje Sesję.
 document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement && !stage.hidden) requestEnd();
+  if (!document.fullscreenElement) pauseSession();
 });
 
 initPointerEffects();

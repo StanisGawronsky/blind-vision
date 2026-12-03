@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { CALM_ATTEMPTS_TO_PASS, CALM_FULL, CALM_SHORT, calmPassed, NOTICE_QUESTION, type CalmResult } from './calm';
+import {
+  CALM_ATTEMPTS_TO_PASS,
+  CALM_FULL,
+  CALM_GAP_MS,
+  CALM_SHORT,
+  calmPassed,
+  NOTICE_QUESTION,
+  sayCalmly,
+  type CalmResult,
+} from './calm';
 import { EXERCISES } from './exercises';
-import { allPhrases, splitSegments } from './phrases';
+import { allPhrases, calmPhrases, splitSegments } from './phrases';
 import { PROTOCOL_SERIES_LENGTH, protocolPlan, protocolStage, runCalmSession, runProtocol, STAGES } from './protocol';
 import { ANOTHER_SERIES, EndSession, MASTERED, runSession, type Gesture, type SessionIO, type SeriesResult } from './session';
 
@@ -81,11 +90,14 @@ describe('runProtocol', () => {
     const recorded: CalmResult[] = [];
     const result = await runProtocol(io, { onCalmComplete: (c) => recorded.push(c) });
 
-    expect(said[0]).toBe('Etap pierwszy z pięciu: wyciszenie.');
-    expect(said.slice(1, 1 + CALM_FULL.length)).toEqual(CALM_FULL.map((s) => s.say));
-    expect(pauses).toEqual(CALM_FULL.map((s) => s.pauseSec * 1000));
+    // Spokojna narracja: zdanie po zdaniu, z oddechem między zdaniami.
+    const calmSegments = CALM_FULL.flatMap((s) => splitSegments(s.say));
+    expect(said.slice(0, 2)).toEqual(['Etap pierwszy z pięciu:', 'wyciszenie.']);
+    expect(said.slice(2, 2 + calmSegments.length)).toEqual(calmSegments);
+    expect(pauses.filter((ms) => ms >= 2000)).toEqual(CALM_FULL.map((s) => s.pauseSec * 1000));
+    expect(pauses.filter((ms) => ms < 2000).every((ms) => Object.values(CALM_GAP_MS).includes(ms))).toBe(true);
     expect(said).toContain(NOTICE_QUESTION);
-    expect(said).toContain('Świetnie. Wyciszenie zaliczone.');
+    expect(said.join(' ')).toContain('Świetnie. Wyciszenie zaliczone.');
     expect(said).toContain('Przejść do światła?');
     expect(said.at(-1)).toBe('Koniec sesji.');
     expect(recorded).toEqual([expect.objectContaining({ kind: 'full', completed: true, noticed: true })]);
@@ -95,7 +107,7 @@ describe('runProtocol', () => {
   it('„nie” na pytanie: Etap niezaliczony, Sesja się kończy bez propozycji przejścia', async () => {
     const { io, said } = scriptedIO(['nie']);
     await runProtocol(io);
-    expect(said).toContain('To normalne. Wrażenia przychodzą z czasem.');
+    expect(said.join(' ')).toContain('To normalne. Wrażenia przychodzą z czasem.');
     expect(said).not.toContain('Przejść do światła?');
     expect(said.at(-1)).toBe('Koniec sesji.');
   });
@@ -103,7 +115,7 @@ describe('runProtocol', () => {
   it(`${CALM_ATTEMPTS_TO_PASS}. ukończone Wyciszenie zalicza Etap także po „nie”`, async () => {
     const { io, said } = scriptedIO(['nie', 'nie']);
     await runProtocol(io, { calm: [full(false), full(false)] });
-    expect(said).toContain(
+    expect(said.join(' ')).toContain(
       'To normalne. Wrażenia przychodzą z czasem. Możemy iść dalej: krótkie wyciszenie będzie otwierać każdą sesję.',
     );
     expect(said).toContain('Przejść do światła?');
@@ -112,7 +124,7 @@ describe('runProtocol', () => {
   it('po „tak” na przejście: objaśnienie i Seria Światła bez drugiego Wyciszenia', async () => {
     const { io, said } = scriptedIO(['tak', 'tak', ...Array(10).fill(correct), 'nie']);
     const result = await runProtocol(io);
-    expect(said).toContain(STAGE_GUIDE_SWIATLO);
+    expect(said.join(' ')).toContain(STAGE_GUIDE_SWIATLO);
     expect(said).not.toContain(CALM_SHORT[0].say);
     expect(result.series.map((s) => [s.exerciseId, s.trials.length])).toEqual([['swiatlo', PROTOCOL_SERIES_LENGTH]]);
   });
@@ -125,7 +137,9 @@ describe('runProtocol', () => {
     const recorded: CalmResult[] = [];
     const result = await runProtocol(io, { calm: [full(true)], onCalmComplete: (c) => recorded.push(c) });
 
-    expect(said.slice(0, 3)).toEqual(['Etap drugi z pięciu: światło.', STAGE_GUIDE_SWIATLO, CALM_SHORT[0].say]);
+    expect(said.join(' ')).toMatch(
+      new RegExp(`^${escape(['Etap drugi z pięciu: światło.', STAGE_GUIDE_SWIATLO, CALM_SHORT[0].say].join(' '))}`),
+    );
     expect(said).toContain(ANOTHER_SERIES);
     expect(said).toContain(MASTERED);
     expect(said).toContain('Przejść do kolorów?');
@@ -182,6 +196,40 @@ describe('runProtocol', () => {
       await runProtocol(io, { calm: [full(true)], history });
       for (const segment of said.flatMap(splitSegments)) expect(known, `${stage}: ${segment}`).toContain(segment);
     }
+  });
+});
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+describe('spokojna narracja', () => {
+  it('zdanie po zdaniu: po zdaniu dłuższy oddech, po dwukropku krótszy, po ostatnim nic', async () => {
+    const events: string[] = [];
+    const io: SessionIO = {
+      show: () => {},
+      say: async (t) => void events.push(t),
+      cue: async () => {},
+      pause: async (ms) => void events.push(`cisza ${ms}`),
+      listen: async () => [],
+    };
+    await sayCalmly(io, 'Opuść prawą dłoń. Teraz lewa: ten sam powolny ruch.');
+    expect(events).toEqual([
+      'Opuść prawą dłoń.',
+      `cisza ${CALM_GAP_MS.sentence}`,
+      'Teraz lewa:',
+      `cisza ${CALM_GAP_MS.colon}`,
+      'ten sam powolny ruch.',
+    ]);
+  });
+
+  it('wolniej nagrane są Wyciszenie, zapowiedzi i objaśnienia Etapów, ale nie Próby', () => {
+    const slow = new Set(calmPhrases());
+    const all = new Set(allPhrases());
+    for (const p of slow) expect(all, p).toContain(p);
+    expect(slow).toContain('Wyciszenie i kontury dłoni.');
+    expect(slow).toContain('Etap drugi z pięciu:');
+    expect(slow).toContain('Ekran wypełni jeden kolor.');
+    expect(slow).not.toContain('Kolor gotowy.');
+    expect(slow).not.toContain('Dobrze.');
   });
 });
 

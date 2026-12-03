@@ -33,10 +33,10 @@ powiedz „dalej” (albo nazwę bodźca) lub stuknij w ekran, żeby przejść d
 - odpowiedź: „czerwony” / „red”, „gwiazda” / „star”, „A jak Adam”, „te”…
 - „powtórz” — jeszcze raz „gotowe”; „koniec” — podsumowanie i koniec sesji;
 - po serii: „tak” — następne ćwiczenie, „nie” albo „powtórz” — ta sama seria jeszcze raz;
-- <kbd>Esc</kbd> kończy sesję.
+- <kbd>Esc</kbd> wstrzymuje sesję (Pauza), drugie <kbd>Esc</kbd> ją kończy; wznowienie wraca w to samo miejsce.
 
 **Gesty** — bez słów, stuknięciem w ekran albo spacją: **raz** = dalej (w Teście tylko przy pytaniu
-po serii; odpowiedź daje się głosem), **dwa razy** = powtórz, **przytrzymanie** (0,8 s) = koniec.
+po serii; odpowiedź daje się głosem), **dwa razy** = powtórz, **przytrzymanie** (0,8 s) = pauza; w pauzie stuknięcie wznawia, przytrzymanie kończy.
 
 `http://localhost:5173/?klawiatura` — tryb testowy: odpowiedzi wpisuje się zamiast mówić.
 

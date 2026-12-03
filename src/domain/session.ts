@@ -69,7 +69,7 @@ export const pickStimulus = (pool: Stimulus[], random: () => number): Stimulus =
 
 /**
  * Koniec Sesji: po Komendzie „koniec” albo rzucony przez IO, gdy Ćwiczący przerwie
- * z zewnątrz (przytrzymanie, Esc). Sesja zapisuje rozpoczętą Serię i mówi zamknięcie.
+ * z zewnątrz (zakończenie z Pauzy). Sesja zapisuje rozpoczętą Serię i mówi zamknięcie.
  */
 export class EndSession extends Error {}
 
@@ -97,7 +97,10 @@ export const choicesPhrase = (exercise: Exercise, choices: number): string => {
   return `Do wyboru: ${names.slice(0, -1).join(', ')} albo ${names.at(-1)}.`;
 };
 
-/** Gest to Komenda bez słów: jedno stuknięcie = dalej, dwa = powtórz, przytrzymanie = koniec. */
+/**
+ * Gest to Komenda bez słów: jedno stuknięcie = dalej, dwa = powtórz. Przytrzymanie przechwytuje
+ * wcześniej ekran sesji jako Pauzę; gdyby jednak doszło tutaj — koniec.
+ */
 const GESTURE_COMMAND: Record<Gesture, Command> = { tap: 'next', double: 'repeat', hold: 'end' };
 
 /** Słucha i odczytuje: mowę podanym parserem, Gest wprost jako Komendę. */

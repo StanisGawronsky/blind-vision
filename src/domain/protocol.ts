@@ -1,6 +1,6 @@
 // Protokół: prowadzona ścieżka treningu. Etapy w stałej kolejności — Wyciszenie, potem Ćwiczenia.
 // Lektor sam wybiera bieżący Etap i Poziom, objaśnia go i prowadzi Sesję od początku do końca.
-import { calmPassed, runCalm, type CalmResult } from './calm';
+import { calmPassed, runCalm, sayCalmly, type CalmResult } from './calm';
 import { EXERCISES, exerciseById, type ExerciseId } from './exercises';
 import { progressOf, startExercise } from './progress';
 import {
@@ -120,8 +120,8 @@ export const runProtocol = async (io: SessionIO, options: ProtocolOptions = {}):
     options.onCalmComplete?.(c);
   };
   try {
-    if (options.intro) await io.say(SPOKEN_INTRO);
-    await io.say(stageAnnouncement(stage));
+    if (options.intro) await sayCalmly(io, SPOKEN_INTRO);
+    await sayCalmly(io, stageAnnouncement(stage));
     if (stage === 'wyciszenie') {
       const result = await runCalm(io, 'full', { history: calmHistory, now: options.now, onDone });
       const first = EXERCISES[0];
@@ -131,9 +131,9 @@ export const runProtocol = async (io: SessionIO, options: ProtocolOptions = {}):
         await io.say('Koniec sesji.');
         return { series: [], calm };
       }
-      await io.say(STAGE_GUIDES[first.id]);
+      await sayCalmly(io, STAGE_GUIDES[first.id]);
     } else {
-      await io.say(STAGE_GUIDES[stage]);
+      await sayCalmly(io, STAGE_GUIDES[stage]);
       await runCalm(io, 'short', { now: options.now, onDone });
     }
   } catch (e) {
@@ -154,7 +154,7 @@ export const runProtocol = async (io: SessionIO, options: ProtocolOptions = {}):
 export const runCalmSession = async (io: SessionIO, options: ProtocolOptions = {}): Promise<CalmResult | null> => {
   let calm: CalmResult | null = null;
   try {
-    if (options.intro) await io.say(SPOKEN_INTRO);
+    if (options.intro) await sayCalmly(io, SPOKEN_INTRO);
     await runCalm(io, 'full', {
       history: options.calm ?? [],
       now: options.now,

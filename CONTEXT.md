@@ -82,8 +82,12 @@ Ocena Odpowiedzi: zgodna z Bodźcem albo nie. Po Pudle aplikacja podaje prawidł
 Słowo sterujące wypowiedziane zamiast Odpowiedzi (powtórz, dalej, tak/nie, koniec) albo Gest; nie jest oceniana. Po Serii „nie” i „powtórz” znaczą to samo: ta sama Seria jeszcze raz.
 
 **Gest**:
-Komenda bez słów: stuknięcie w ekran albo spacja. Jedno = dalej, dwa = powtórz, przytrzymanie = koniec. W Próbie pojedyncze stuknięcie nic nie znaczy — Odpowiedź daje się tylko głosem.
+Komenda bez słów: stuknięcie w ekran albo spacja. Jedno = dalej, dwa = powtórz, przytrzymanie = Pauza. W Próbie pojedyncze stuknięcie nic nie znaczy — Odpowiedź daje się tylko głosem.
 _Avoid_: klik, tap
+
+**Pauza**:
+Zatrzymanie Sesji w dowolnej chwili bez jej kończenia — przytrzymaniem, Esc albo wyjściem z aplikacji. Wznowienie wraca w to samo miejsce: przerwane zdanie pada jeszcze raz, a w ciszy i w nasłuchu lektor najpierw powtarza ostatnie polecenie. Sesję kończy się z Pauzy (drugie przytrzymanie albo Esc) albo Komendą „koniec”.
+_Avoid_: stop, przerwa
 
 **Niezrozumienie**:
 Wypowiedź, która nie jest ani rozpoznaną Odpowiedzią, ani Komendą; nie zamyka Próby i nie liczy się jako Pudło. Nazwa Bodźca spoza gry też jest Niezrozumieniem: głos przypomina, z czego wybierać.

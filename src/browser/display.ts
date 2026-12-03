@@ -24,10 +24,13 @@ const SHAPES: Record<ShapeKind, string> = {
 export const shapeSvg = (shape: ShapeKind, className: string): string =>
   `<svg class="${className}" viewBox="0 0 100 100" fill="currentColor" aria-hidden="true">${SHAPES[shape]}</svg>`;
 
-/** Wyświetla Bodziec na całym ekranie albo czarną planszę (null). */
+/**
+ * Wyświetla Bodziec na całym ekranie (na czarnym tle). Bez Bodźca (null) plansza jest
+ * przezroczysta — spod niej widać ambientowe tło sesji.
+ */
 export const renderStimulus = (stage: HTMLElement, stimulus: Stimulus | null): void => {
   stage.innerHTML = '';
-  stage.style.background = '#000';
+  stage.style.background = stimulus ? '#000' : 'transparent';
   if (!stimulus) return;
   const v = stimulus.visual;
   if (v.kind === 'color') {

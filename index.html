@@ -64,6 +64,7 @@
               <span class="orb-title">Start</span>
               <span class="orb-sub">kliknij oko albo naciśnij <kbd>spację</kbd></span>
               <span class="speech-status" id="speech-status" hidden></span>
+            <label class="music-toggle"><input type="checkbox" class="music-on" checked /><span class="music-switch" aria-hidden="true"></span><span>Muzyka transu <small>fale alfa</small></span></label>
             </div>
           </div>
         </section>
@@ -96,6 +97,7 @@
             <p class="mode-desc" data-mode="calm">
               Kontury dłoni w ciemności, ok. 10 minut. Lektor prowadzi, na koniec pyta, czy pojawił się cień albo zarys dłoni.
             </p>
+            <label class="music-toggle" data-mode="calm"><input type="checkbox" class="music-on" checked /><span class="music-switch" aria-hidden="true"></span><span>Muzyka transu <small>fale alfa</small></span></label>
 
             <fieldset id="length-label" class="segments metal">
               <legend class="label">Długość serii</legend>
@@ -133,8 +135,8 @@
             <li>Głos mówi, z czego wybierać (<i>„Do wyboru: czerwony albo niebieski”</i>); nazwa spoza tej listy się nie liczy.</li>
             <li>Komendy: <b>„powtórz”</b>, <b>„koniec”</b>; w Nauce <b>„dalej”</b>; po serii <b>„tak”</b> albo <b>„nie”</b>.</li>
             <li>W Protokole po serii: <b>„tak”</b> — jeszcze jedna, <b>„nie”</b> — koniec na dziś. Po opanowaniu ćwiczenia lektor zaproponuje następne.</li>
-            <li>W czasie wyciszenia nic nie mówisz; <b>przytrzymanie</b> albo <kbd>Esc</kbd> kończy.</li>
-            <li>Bez słów — stuknięcie w ekran albo <kbd>spacja</kbd>: <b>raz</b> = dalej (w Teście tylko po serii), <b>dwa razy</b> = powtórz, <b>przytrzymanie</b> = koniec.</li>
+            <li>W czasie wyciszenia nic nie mówisz. <b>Przytrzymanie</b> ekranu albo <kbd>Esc</kbd> to <b>pauza</b>: stuknięcie wznawia (lektor powtórzy ostatnie polecenie), drugie przytrzymanie albo <kbd>Esc</kbd> kończy sesję. Wyjście z aplikacji też tylko ją wstrzymuje.</li>
+            <li>Bez słów — stuknięcie w ekran albo <kbd>spacja</kbd>: <b>raz</b> = dalej (w Teście tylko po serii), <b>dwa razy</b> = powtórz, <b>przytrzymanie</b> = pauza.</li>
           </ul>
         </section>
       </section>
@@ -152,12 +154,40 @@
       <p class="ritual-sub">Weź spokojny oddech · <kbd>spacja</kbd> zaczyna od razu · <kbd>Esc</kbd> anuluje</p>
     </div>
 
-    <div id="stage" hidden>
+    <div id="stage" class="idle" hidden>
+      <!-- Ambientowe tło sesji: zorza, mieniący się połysk i kula, która oddycha w rytmie
+           muzyki (10 s). Widać je, gdy na ekranie nie ma Bodźca. -->
+      <div id="ambient" aria-hidden="true">
+        <div class="amb-aurora"></div>
+        <div class="amb-sheen"></div>
+        <div class="grid-floor amb-grid"></div>
+        <div class="amb-dust"></div>
+        <div class="amb-dust amb-dust-2"></div>
+        <div class="amb-orb"></div>
+      </div>
       <div id="view"></div>
+      <button id="pause-btn" class="pause-btn" type="button" aria-label="Pauza" title="Pauza">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.3" /><rect x="14" y="5" width="4" height="14" rx="1.3" /></svg>
+      </button>
+      <p class="stage-hint">Przytrzymaj ekran albo <kbd>Esc</kbd> — pauza</p>
       <div id="mic" class="mic" title="Słucham"></div>
       <form id="typed" class="typed" hidden>
         <input id="typed-input" autocomplete="off" placeholder="Wpisz odpowiedź i Enter" />
       </form>
+      <div id="paused" class="paused" hidden>
+        <div class="paused-card metal">
+          <div class="eyebrow"><span class="pulse-dot"></span> <span id="paused-what">Sesja wstrzymana</span></div>
+          <h2 class="chrome paused-title">PAUZA</h2>
+          <button id="resume" class="resume-btn" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L18.8 12z" /></svg>
+            <span>Wznów</span>
+          </button>
+          <p class="paused-note">Wrócisz tam, gdzie przerwałeś: lektor powtórzy ostatnie polecenie.</p>
+          <label class="music-toggle" data-mode="session"><input type="checkbox" class="music-on" checked /><span class="music-switch" aria-hidden="true"></span><span>Muzyka transu <small>fale alfa</small></span></label>
+          <button id="end-session" class="end-btn" type="button">Zakończ sesję</button>
+          <p class="paused-hint">Stuknij w ekran albo <kbd>spacja</kbd> — wznów · przytrzymaj albo <kbd>Esc</kbd> — zakończ</p>
+        </div>
+      </div>
     </div>
 
     <main id="summary" class="screen" hidden>

@@ -4,6 +4,8 @@ Użycie:  npm run voice                 (ElevenLabs, głos „Piotr”)
          VOICE_PROVIDER=piper npm run voice   (lokalny Piper, bez internetu)
 
 Czyta listę tekstów (JSON) ze stdin, zapisuje public/voice/<hash>.mp3 i manifest.json.
+Element listy to tekst albo {"text": …, "pace": "slow"} — spokojna narracja Protokołu,
+nagrywana wolniej (SLOW_SPEED), żeby nie wybijać z transu.
 Nagrania już istniejące (ten sam tekst, głos i ustawienia) są pomijane — ponowne
 uruchomienie kosztuje tylko nowe komunikaty.
 
@@ -21,6 +23,11 @@ PROVIDER = os.environ.get("VOICE_PROVIDER", "elevenlabs")
 ELEVEN_VOICE = os.environ.get("VOICE_ID", "o2xdfKUpc1Bwq7RchZuW")  # Piotr — Engaging, Reassuring Storyteller
 ELEVEN_MODEL = "eleven_multilingual_v2"
 ELEVEN_SETTINGS = {"stability": 0.6, "similarity_boost": 0.8, "style": 0.0, "use_speaker_boost": True}
+SLOW_SPEED = 0.8  # ElevenLabs: 0.7–1.2; 0.8 ≈ o jedną trzecią wolniej
+
+
+def eleven_settings(pace: str) -> dict:
+    return {**ELEVEN_SETTINGS, "speed": SLOW_SPEED} if pace == "slow" else ELEVEN_SETTINGS
 PIPER_MODEL = Path(os.environ.get("PIPER_MODEL", "~/.tts-models/pl_PL-darkman-medium.onnx")).expanduser()
 
 NUMBERS = ["zero", "jeden", "dwa", "trzy", "cztery", "pięć", "sześć", "siedem", "osiem", "dziewięć",
@@ -60,8 +67,9 @@ def to_mp3(audio: bytes, dest: Path) -> None:
 
 
 def eleven(key: str):
-    def synth(text: str) -> bytes:
-        body = {"text": text, "model_id": ELEVEN_MODEL, "language_code": "pl", "voice_settings": ELEVEN_SETTINGS}
+    def synth(text: str, pace: str = "normal") -> bytes:
+        body = {"text": text, "model_id": ELEVEN_MODEL, "language_code": "pl",
+                "voice_settings": eleven_settings(pace)}
         req = urllib.request.Request(
             f"https://api.elevenlabs.io/v1/text-to-speech/{ELEVEN_VOICE}?output_format=mp3_44100_128",
             data=json.dumps(body).encode(),
@@ -81,29 +89,46 @@ def eleven(key: str):
 def piper():
     from piper import PiperVoice, SynthesisConfig
     voice = PiperVoice.load(str(PIPER_MODEL))
-    config = SynthesisConfig(length_scale=1.08, noise_scale=0.6, noise_w_scale=0.7)
-    def synth(text: str) -> bytes:
+    configs = {pace: SynthesisConfig(length_scale=scale, noise_scale=0.6, noise_w_scale=0.7)
+               for pace, scale in (("normal", 1.08), ("slow", 1.35))}
+    def synth(text: str, pace: str = "normal") -> bytes:
         buf = io.BytesIO()
         with wave.open(buf, "wb") as w:
-            voice.synthesize_wav(text, w, syn_config=config)
+            voice.synthesize_wav(text, w, syn_config=configs[pace])
         return buf.getvalue()
     return synth
 
 
+def voice_tag(pace: str) -> str:
+    """Głos, model i ustawienia — wchodzą do nazwy pliku, więc zmiana któregokolwiek nagrywa od nowa."""
+    if PROVIDER == "elevenlabs":
+        return f"elevenlabs:{ELEVEN_VOICE}:{ELEVEN_MODEL}:{eleven_settings(pace)}"
+    return f"piper:{PIPER_MODEL.name}" + (":slow" if pace == "slow" else "")
+
+
+def file_name(text: str, pace: str = "normal") -> str:
+    return hashlib.sha1(f"{voice_tag(pace)}|{spoken(text)}".encode()).hexdigest()[:12] + ".mp3"
+
+
 def main() -> None:
-    phrases: list[str] = json.load(sys.stdin)
+    items = json.load(sys.stdin)
+    pace = {(i if isinstance(i, str) else i["text"]): ("normal" if isinstance(i, str) else i.get("pace", "normal"))
+            for i in items}
+    phrases = list(pace)
     OUT.mkdir(parents=True, exist_ok=True)
     if PROVIDER == "elevenlabs":
-        synth, voice_tag, workers = eleven(load_key()), f"elevenlabs:{ELEVEN_VOICE}:{ELEVEN_MODEL}:{ELEVEN_SETTINGS}", 4
+        synth, workers = eleven(load_key()), 4
     else:
-        synth, voice_tag, workers = piper(), f"piper:{PIPER_MODEL.name}", 1
+        synth, workers = piper(), 1
 
-    manifest = {t: hashlib.sha1(f"{voice_tag}|{spoken(t)}".encode()).hexdigest()[:12] + ".mp3" for t in phrases}
+    manifest = {t: file_name(t, pace[t]) for t in phrases}
     todo = [t for t in phrases if not (OUT / manifest[t]).exists()]
-    print(f"{len(phrases)} komunikatów, do wygenerowania {len(todo)} ({sum(len(spoken(t)) for t in todo)} znaków)…")
+    slow = sum(pace[t] == "slow" for t in todo)
+    print(f"{len(phrases)} komunikatów, do wygenerowania {len(todo)}, w tym wolniej {slow} "
+          f"({sum(len(spoken(t)) for t in todo)} znaków)…")
 
     def make(text: str) -> None:
-        to_mp3(synth(spoken(text)), OUT / manifest[text])
+        to_mp3(synth(spoken(text), pace[text]), OUT / manifest[text])
 
     with ThreadPoolExecutor(workers) as pool:
         list(pool.map(make, todo))
@@ -113,7 +138,7 @@ def main() -> None:
     for f in removed:
         f.unlink()
     (OUT / "manifest.json").write_text(
-        json.dumps({"voice": voice_tag.split(":")[0] + ("/Piotr" if PROVIDER == "elevenlabs" and ELEVEN_VOICE == "o2xdfKUpc1Bwq7RchZuW" else ""),
+        json.dumps({"voice": PROVIDER + ("/Piotr" if PROVIDER == "elevenlabs" and ELEVEN_VOICE == "o2xdfKUpc1Bwq7RchZuW" else ""),
                     "phrases": manifest}, ensure_ascii=False, indent=1))
     print(f"Gotowe: {len(todo)} nowych, {len(removed)} usuniętych → {OUT}")
 
