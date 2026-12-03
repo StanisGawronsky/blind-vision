@@ -19,7 +19,7 @@ Pozycja w Protokole: Wyciszenie albo jedno Ćwiczenie. Bieżący Etap to pierwsz
 _Avoid_: krok, lekcja, Poziom (Poziom jest wewnątrz Ćwiczenia)
 
 **Wyciszenie**:
-Prowadzony relaks w całkowitej ciemności z obserwacją ruchu własnych dłoni, bez Prób i bez Wyniku. Pełne (ok. 10 minut) to pierwszy Etap: zaliczony, gdy Ćwiczący na koniec powie, że coś zauważył, albo po trzech ukończonych. Krótkie (ok. 2 minut) otwiera każdą późniejszą Sesję Protokołu.
+Prowadzone wyczuwanie cienia i konturów własnych dłoni (na koniec także przedmiotu w zasięgu ręki) w całkowitej ciemności, w spokoju i bez napinania oczu; bez Prób i bez Wyniku. Pełne (ok. 10 minut) to pierwszy Etap: zaliczony, gdy Ćwiczący na koniec powie, że coś zauważył, albo po trzech ukończonych. Krótkie (ok. 2 minut) otwiera każdą późniejszą Sesję Protokołu.
 _Avoid_: medytacja, relaks, rozgrzewka
 
 **Wolny wybór**:

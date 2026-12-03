@@ -69,9 +69,10 @@ export const protocolPlan = (history: SeriesResult[], calm: CalmResult[]): Proto
       level: null,
       steps: [
         'Zgaś światło i zasłoń okna: im ciemniej, tym lepiej.',
-        'Usiądź wygodnie i załóż opaskę.',
-        'Około 10 minut: lektor prowadzi, Ty oddychasz i powoli poruszasz dłońmi przed twarzą.',
-        'Na koniec powiesz „tak” albo „nie”: czy coś zauważyłeś.',
+        'Załóż szczelną opaskę, zamknij pod nią oczy i usiądź wygodnie.',
+        'Około 10 minut: lektor prowadzi, Ty powoli poruszasz dłonią przed twarzą i obserwujesz, czy pojawia się cień, poświata albo jej zarys.',
+        'Nie patrz oczami i nie zgaduj. Pierwszy zarys zwykle przychodzi po kilku minutach.',
+        'Na koniec, nie wstając, dotkniesz przedmiotu obok i powiesz „tak” albo „nie”: czy coś zauważyłeś.',
       ],
     };
   }

@@ -1,6 +1,8 @@
-// Wyciszenie: prowadzony relaks w całkowitej ciemności z obserwacją ruchu własnych dłoni.
-// Pierwszy Etap Protokołu (pełne, ok. 10 minut) i krótki wstęp każdej późniejszej Sesji Protokołu.
-// Tekst to szkic własnymi słowami na podstawie opisu metody — do podmiany na kroki z przewodnika.
+// Wyciszenie: wyczuwanie cienia i konturów własnych dłoni w całkowitej ciemności, w spokoju
+// i bez napinania oczu. Pierwszy Etap Protokołu (pełne, ok. 10 minut) i krótki wstęp każdej
+// późniejszej Sesji Protokołu. Na podstawie ćwiczenia startowego, które Dalia Burgoin opisuje
+// w materiałach Mindsight (m.in. „Mindsight At Home Tips”) — własnymi słowami. Rozszerzenie na
+// przedmioty robimy na siedząco, w zasięgu ręki: wstawanie w opasce grozi upadkiem.
 import { askYesNo, type SessionIO } from './session';
 
 /** Jedno polecenie lektora i cisza po nim (czas na wykonanie). */
@@ -20,30 +22,31 @@ export interface CalmResult {
 }
 
 export const CALM_FULL: CalmStep[] = [
-  { say: 'Wyciszenie. Około dziesięciu minut, prowadzę Cię krok po kroku.', pauseSec: 3 },
-  { say: 'Usiądź wygodnie, stopy na podłodze, dłonie na kolanach. Im ciemniej wokół, tym lepiej.', pauseSec: 6 },
-  { say: 'Pod opaską oczy są zamknięte i miękkie. Niczego nie wypatrujesz.', pauseSec: 8 },
+  { say: 'Wyciszenie i kontury dłoni. Około dziesięciu minut, prowadzę Cię krok po kroku.', pauseSec: 3 },
+  { say: 'Sprawdź, czy opaska szczelnie odcina światło. Oczy pod nią są zamknięte.', pauseSec: 5 },
+  { say: 'Usiądź wygodnie. Im ciemniej w pokoju, tym lepiej.', pauseSec: 5 },
   { say: 'Weź powolny wdech nosem.', pauseSec: 4 },
   { say: 'I długi, spokojny wydech.', pauseSec: 6 },
-  { say: 'Jeszcze raz: wdech.', pauseSec: 4 },
-  { say: 'I wydech, dłuższy niż wdech.', pauseSec: 6 },
-  { say: 'Oddychaj dalej w swoim rytmie.', pauseSec: 20 },
-  { say: 'Rozluźnij czoło i okolice oczu.', pauseSec: 15 },
-  { say: 'Rozluźnij szczękę i ramiona.', pauseSec: 15 },
-  { say: 'Poczuj ciężar dłoni na kolanach.', pauseSec: 20 },
-  { say: 'Teraz po prostu przyglądaj się ciemności, bez oczekiwań.', pauseSec: 40 },
-  { say: 'Ciemność może falować, mogą pojawiać się plamki albo kolory. Pozwól im być.', pauseSec: 40 },
-  { say: 'Unieś prawą dłoń przed twarz, kilkanaście centymetrów od opaski.', pauseSec: 6 },
-  { say: 'Poruszaj nią bardzo powoli, w prawo i w lewo.', pauseSec: 45 },
+  { say: 'Rozluźnij czoło i okolice oczu.', pauseSec: 12 },
+  { say: 'Rozluźnij szczękę i ramiona.', pauseSec: 12 },
+  { say: 'Unieś prawą dłoń przed twarz, kilkanaście centymetrów od opaski.', pauseSec: 5 },
+  { say: 'Poruszaj nią bardzo powoli, w prawo i w lewo.', pauseSec: 40 },
+  { say: 'Nie patrz oczami i niczego nie zgaduj.', pauseSec: 20 },
   {
-    say: 'Nie szukaj jej wzrokiem. Zauważ tylko, czy w ciemności coś się zmienia, gdy dłoń przesuwa się przed twarzą.',
+    say: 'Skieruj uwagę w przestrzeń przed sobą. Zauważ, czy pojawia się delikatny cień, poświata albo zarys poruszającej się dłoni.',
     pauseSec: 45,
   },
+  { say: 'Pierwszy zarys zwykle pojawia się po kilku minutach. Nie spiesz się, po prostu obserwuj.', pauseSec: 55 },
   { say: 'Powoli zbliż dłoń do twarzy i powoli ją oddal.', pauseSec: 40 },
-  { say: 'Opuść prawą dłoń. Teraz lewa: ten sam powolny ruch.', pauseSec: 50 },
-  { say: 'Jeśli nic nie zauważasz, to w porządku. Mózg uczy się w ciszy.', pauseSec: 40 },
-  { say: 'Unieś obie dłonie. Powoli rozsuwaj je i zsuwaj przed twarzą.', pauseSec: 55 },
-  { say: 'Opuść dłonie i oddychaj spokojnie.', pauseSec: 20 },
+  { say: 'Opuść prawą dłoń. Teraz lewa: ten sam powolny ruch.', pauseSec: 45 },
+  { say: 'Jeśli nic nie zauważasz, to w porządku. Mózg uczy się w ciszy.', pauseSec: 35 },
+  { say: 'Unieś obie dłonie. Powoli rozsuwaj je i zsuwaj przed twarzą.', pauseSec: 45 },
+  {
+    say: 'Teraz, nie wstając, dotknij albo lekko opukaj przedmiot w zasięgu ręki, na przykład stół albo oparcie krzesła.',
+    pauseSec: 35,
+  },
+  { say: 'Dotyk i dźwięk pomagają poczuć jego kształt. Zauważ, czy pojawia się jego zarys.', pauseSec: 40 },
+  { say: 'Opuść dłonie i oddychaj spokojnie.', pauseSec: 15 },
   { say: 'Zapamiętaj ten stan: spokojne oczy, uważna ciemność. Od niego będziesz zaczynać każdą sesję.', pauseSec: 4 },
 ];
 
@@ -51,14 +54,14 @@ export const CALM_SHORT: CalmStep[] = [
   { say: 'Krótkie wyciszenie.', pauseSec: 2 },
   { say: 'Weź powolny wdech nosem.', pauseSec: 4 },
   { say: 'I długi, spokojny wydech.', pauseSec: 6 },
-  { say: 'Rozluźnij czoło i okolice oczu.', pauseSec: 12 },
-  { say: 'Rozluźnij szczękę i ramiona.', pauseSec: 12 },
-  { say: 'Unieś dłoń przed twarz i poruszaj nią bardzo powoli.', pauseSec: 45 },
+  { say: 'Rozluźnij czoło i okolice oczu.', pauseSec: 10 },
+  { say: 'Unieś dłoń przed twarz i poruszaj nią bardzo powoli.', pauseSec: 40 },
+  { say: 'Nie patrz oczami i niczego nie zgaduj. Obserwuj cień albo zarys dłoni.', pauseSec: 30 },
   { say: 'Opuść dłoń. Zachowaj ten spokój. Zaczynamy.', pauseSec: 2 },
 ];
 
 export const NOTICE_QUESTION =
-  'Czy gdy dłoń się poruszała, coś się zmieniło w ciemności: ruch, cień albo jaśniejsze miejsce? Powiedz tak albo nie.';
+  'Czy gdy dłoń się poruszała, pojawił się cień, poświata albo zarys dłoni? Powiedz tak albo nie.';
 
 /** Ile ukończonych pełnych Wyciszeń zalicza Etap także bez „tak” — wrażenia przychodzą z czasem. */
 export const CALM_ATTEMPTS_TO_PASS = 3;
