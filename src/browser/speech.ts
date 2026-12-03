@@ -1,5 +1,5 @@
 // Głos (syntezator przeglądarki) i słuch (Web Speech API w Chrome/Edge/Safari).
-import { isIOS, speechSupport, type SpeechSupport } from './support';
+import { speechSupport, type SpeechSupport } from './support';
 
 interface RecognitionAlternative { transcript: string }
 interface RecognitionResultEvent { results: ArrayLike<ArrayLike<RecognitionAlternative>> }
@@ -20,9 +20,6 @@ type RecognitionCtor = new () => Recognition;
 const RecognitionImpl: RecognitionCtor | undefined =
   (window as unknown as { SpeechRecognition?: RecognitionCtor }).SpeechRecognition ??
   (window as unknown as { webkitSpeechRecognition?: RecognitionCtor }).webkitSpeechRecognition;
-
-/** iPhone/iPad: mikrofon i rozpoznawanie mowy dzielą jedną sesję audio. */
-export const onIOS = (): boolean => isIOS({ userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints ?? 0 });
 
 /** Czy w tej przeglądarce zadziała rozpoznawanie mowy (zob. support.ts). */
 export const speechSupportHere = (): SpeechSupport =>

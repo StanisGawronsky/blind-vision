@@ -9,7 +9,7 @@ import { loadOfflineModel, openOfflineEar, type OfflineEar } from './browser/off
 import { runRitual } from './browser/ritual';
 import { playCue, playTick, unlockAudio } from './browser/sounds';
 import { esc, renderHistory, renderSummary } from './browser/ui';
-import { initVoice, listenOnce, MicrophoneDenied, onIOS, speechSupportHere } from './browser/speech';
+import { initVoice, listenOnce, MicrophoneDenied, speechSupportHere } from './browser/speech';
 import { initRecordedVoice, speak, stopSpeaking } from './browser/voice';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -222,13 +222,13 @@ const start = async () => {
   let micStream: MediaStream | null = null;
   if (!keyboardMode) {
     try {
-      // Pytamy o mikrofon od razu, póki użytkownik jeszcze widzi ekran, i trzymamy go
-      // otwartego przez całą Sesję: słuchawki Bluetooth przełączają się wtedy w tryb
-      // z mikrofonem raz, a nie przy każdej Próbie (przełączanie gubiło nasłuch).
+      // Pytamy o mikrofon od razu, póki użytkownik jeszcze widzi ekran.
       micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (engine === 'web' && onIOS()) {
-        // Safari na iOS: otwarty strumień i jego rozpoznawanie mowy walczą o jedną sesję
-        // audio. Tu chodzi tylko o zgodę — zwalniamy go. (Model offline słucha właśnie jego.)
+      if (engine === 'web') {
+        // Wbudowane rozpoznawanie samo otwiera mikrofon przy każdym nasłuchu. Drugi, równoległy
+        // strumień przełączał telefon w tryb rozmowy: głos lektora cichł, a rozpoznawanie
+        // piszczało przy starcie. Tu chodzi tylko o zgodę — zwalniamy go od razu.
+        // (Strumienia słucha tylko model offline.)
         micStream.getTracks().forEach((t) => t.stop());
         micStream = null;
       }
