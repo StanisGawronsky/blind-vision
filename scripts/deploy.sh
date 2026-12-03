@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 npm test
+bash scripts/fetch-model.sh   # model mowy offline (~50 MB) — tylko w gh-pages, nie w repo
 BASE_PATH=/blind-vision/ npm run build
 touch dist/.nojekyll
 

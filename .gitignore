@@ -4,3 +4,4 @@ dist
 .env
 voice-samples
 .vitest
+public/models

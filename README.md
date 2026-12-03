@@ -4,14 +4,21 @@
 Aplikacja pokazuje bodziec na całym ekranie, mówi „gotowe”, słucha odpowiedzi z mikrofonu
 (po polsku lub po angielsku) i od razu mówi, czy trafiłeś. Pojęcia: [CONTEXT.md](CONTEXT.md).
 
-**Wersja online:** https://stanisgawronsky.github.io/blind-vision/ — na komputerze i Androidzie
-w Chrome, na **iPhonie tylko w Safari** (iOS nie daje rozpoznawania mowy Chrome'owi ani innym
-przeglądarkom) i z włączonym dyktowaniem: Ustawienia → Ogólne → Klawiatura → Dyktowanie.
+**Wersja online:** https://stanisgawronsky.github.io/blind-vision/ — działa w Chrome (komputer,
+Android, iPhone), Safari i Edge.
+
+**Rozpoznawanie mowy.** Tam, gdzie przeglądarka ma własne (Chrome na komputerze i Androidzie,
+Safari — na iPhonie z włączonym dyktowaniem), aplikacja używa jego. Gdzie go brak (Chrome
+i inne przeglądarki na iPhonie, Firefox), słucha polski model **Vosk** działający w samej
+przeglądarce: ok. 50 MB pobierane raz i zapamiętywane, potem bez internetu. Słucha tylko słów
+aplikacji (`src/domain/grammar.ts`) — po polsku; po angielsku zna tylko część słów.
+`?offline` w adresie wymusza model offline także w Chrome na komputerze.
 
 ## Uruchomienie
 
 ```bash
 npm install
+npm run model   # model mowy offline (~50 MB, do public/models/, poza gitem)
 npm run dev
 ```
 

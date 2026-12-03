@@ -14,8 +14,11 @@ export interface SessionIO {
   show(stimulus: Stimulus | null): void;
   say(text: string): Promise<void>;
   cue(cue: Cue): Promise<void>;
-  /** Czeka na wypowiedź albo Gest. */
-  listen(): Promise<Heard>;
+  /**
+   * Czeka na wypowiedź albo Gest. `exercise` mówi, Odpowiedzi którego Ćwiczenia się
+   * spodziewamy (bez niego: same Komendy) — rozpoznawanie może zawęzić słownik.
+   */
+  listen(exercise?: ExerciseId): Promise<Heard>;
   pause(ms: number): Promise<void>;
 }
 
@@ -65,8 +68,12 @@ export const LEARNING_INTRO = 'Tryb nauki. Gdy będziesz gotowy na następny, po
 const GESTURE_COMMAND: Record<Gesture, Command> = { tap: 'next', double: 'repeat', hold: 'end' };
 
 /** Słucha i odczytuje: mowę podanym parserem, Gest wprost jako Komendę. */
-const hear = async (io: SessionIO, parse: (alternatives: string[]) => Parsed): Promise<Parsed> => {
-  const heard = await io.listen();
+const hear = async (
+  io: SessionIO,
+  parse: (alternatives: string[]) => Parsed,
+  exercise?: ExerciseId,
+): Promise<Parsed> => {
+  const heard = await io.listen(exercise);
   return typeof heard === 'string' ? { kind: 'command', command: GESTURE_COMMAND[heard] } : parse(heard);
 };
 
@@ -80,7 +87,7 @@ const runTrial = async (io: SessionIO, exercise: Exercise, stimulus: Stimulus): 
   await io.cue('ready');
   await io.say(exercise.readyPhrase);
   for (;;) {
-    const parsed = await hear(io, (alts) => parseTrialUtterance(alts, exercise));
+    const parsed = await hear(io, (alts) => parseTrialUtterance(alts, exercise), exercise.id);
     if (parsed.kind === 'command' && parsed.command === 'end') throw new EndSession();
     // Stuknięcie w Próbie nic nie robi — Odpowiedź daje się tylko głosem.
     if (parsed.kind === 'command' && parsed.command === 'next') continue;
@@ -191,7 +198,7 @@ const runShowing = async (io: SessionIO, exercise: Exercise, stimulus: Stimulus)
   await io.cue('ready');
   await io.say(stimulus.present);
   for (;;) {
-    const parsed = await hear(io, (alts) => parseLearningUtterance(alts, exercise));
+    const parsed = await hear(io, (alts) => parseLearningUtterance(alts, exercise), exercise.id);
     if (parsed.kind === 'command' && parsed.command === 'end') throw new EndSession();
     if (parsed.kind === 'command' && parsed.command === 'next') return;
     if (parsed.kind === 'command' && parsed.command === 'repeat') {

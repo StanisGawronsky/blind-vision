@@ -1,9 +1,11 @@
+import type { ExerciseId } from './domain/exercises';
 import { BLINDFOLD_PROMPT } from './domain/phrases';
 import { EndSession, runLearning, runSession, type Gesture, type Heard, type SessionIO, type SeriesResult } from './domain/session';
 import { renderStimulus } from './browser/display';
 import { initPointerEffects } from './browser/effects';
 import { gestureRecognizer } from './browser/gestures';
 import { clearHistory, loadHistory, saveSeries } from './browser/history';
+import { loadOfflineModel, openOfflineEar, type OfflineEar } from './browser/offline-speech';
 import { runRitual } from './browser/ritual';
 import { playCue, playTick, unlockAudio } from './browser/sounds';
 import { esc, renderHistory, renderSummary } from './browser/ui';
@@ -21,9 +23,17 @@ const typedForm = $<HTMLFormElement>('typed');
 const typedInput = $<HTMLInputElement>('typed-input');
 const warning = $('warning');
 
-const support = speechSupportHere();
-/** Tryb klawiatury: bez rozpoznawania mowy (inna przeglądarka) albo ?klawiatura w adresie. */
-const keyboardMode = support !== 'ok' || new URLSearchParams(location.search).has('klawiatura');
+const params = new URLSearchParams(location.search);
+/**
+ * Skąd słuch: wbudowane rozpoznawanie przeglądarki (Chrome na komputerze i Androidzie,
+ * Safari) albo własny model offline — tam, gdzie wbudowanego brak (Chrome na iPhonie,
+ * Firefox). `?offline` wymusza model offline, do prób.
+ */
+const engine: 'web' | 'offline' = speechSupportHere() === 'ok' && !params.has('offline') ? 'web' : 'offline';
+const offlineCapable =
+  typeof WebAssembly === 'object' && typeof Worker === 'function' && !!navigator.mediaDevices?.getUserMedia;
+/** Tryb klawiatury: ?klawiatura w adresie albo przeglądarka bez żadnego sposobu na słuch. */
+const keyboardMode = params.has('klawiatura') || (engine === 'offline' && !offlineCapable);
 
 const LENGTH_KEY = 'blind-vision.seriesLength';
 const MODE_KEY = 'blind-vision.mode';
@@ -61,25 +71,34 @@ const showWarning = (html: string) => {
   warning.hidden = false;
 };
 
-if (support === 'ios-not-safari') {
-  const url = location.origin + location.pathname;
-  showWarning(`Na iPhonie i iPadzie rozpoznawanie mowy działa tylko w <b>Safari</b> — Chrome i inne
-    przeglądarki dostają od iOS odmowę. Otwórz tę stronę w Safari:
-    <span class="warning-actions">
-      <a class="btn-pill" href="x-safari-${esc(url)}">Otwórz w Safari</a>
-      <button class="btn-pill" id="copy-link" type="button">Kopiuj link</button>
-    </span>
-    <small>Tutaj działa tylko wpisywanie odpowiedzi z klawiatury.</small>`);
-  $('copy-link').addEventListener('click', async (e) => {
-    const btn = e.currentTarget as HTMLButtonElement;
-    await navigator.clipboard?.writeText(url).catch(() => {});
-    btn.textContent = 'Skopiowane — wklej w Safari';
-  });
-} else if (support === 'none') {
-  showWarning('Ta przeglądarka nie rozpoznaje mowy — użyj <b>Chrome</b>, <b>Edge</b> albo <b>Safari</b>. Na razie działa tryb wpisywania odpowiedzi z klawiatury.');
-} else if (keyboardMode) {
+if (params.has('klawiatura')) {
   showWarning('Tryb klawiatury (<code>?klawiatura</code>): odpowiedzi wpisujesz zamiast mówić.');
+} else if (keyboardMode) {
+  showWarning('Ta przeglądarka nie potrafi rozpoznawać mowy — działa tylko wpisywanie odpowiedzi z klawiatury.');
 }
+
+// --- Rozpoznawanie offline: model wczytuje się od razu, żeby był gotowy na Start ---
+
+const speechStatus = $('speech-status');
+const setSpeechStatus = (text: string, state: 'loading' | 'ready' | 'error') => {
+  speechStatus.textContent = text;
+  speechStatus.dataset.state = state;
+  speechStatus.hidden = false;
+};
+
+if (engine === 'offline' && !keyboardMode) {
+  setSpeechStatus('Wczytuję rozpoznawanie mowy (ok. 50 MB, tylko za pierwszym razem)…', 'loading');
+  loadOfflineModel().then(
+    () => setSpeechStatus('Rozpoznawanie mowy w telefonie gotowe', 'ready'),
+    (e) => {
+      console.error(e);
+      setSpeechStatus('Nie udało się wczytać rozpoznawania mowy — sprawdź internet i odśwież stronę', 'error');
+    },
+  );
+}
+
+/** Słuch offline na czas Sesji (null: wbudowane rozpoznawanie albo klawiatura). */
+let ear: OfflineEar | null = null;
 
 // --- Sesja ---
 
@@ -99,8 +118,9 @@ const requestEnd = () => {
   cancelListening?.();
 };
 
-const listenByVoice = async (): Promise<string[]> => {
-  const handle = listenOnce('pl-PL', (on) => mic.classList.toggle('on', on));
+const listenByVoice = async (exercise?: ExerciseId): Promise<string[]> => {
+  const onState = (on: boolean) => mic.classList.toggle('on', on);
+  const handle = ear ? ear.listen(exercise, onState) : listenOnce('pl-PL', onState);
   cancelListening = handle.cancel;
   try {
     return await handle.result;
@@ -176,7 +196,7 @@ const io: SessionIO = {
     if (consumeEnd()) throw new EndSession();
     await new Promise((r) => setTimeout(r, ms));
   },
-  listen: async (): Promise<Heard> => {
+  listen: async (exercise): Promise<Heard> => {
     if (consumeEnd()) return ['koniec'];
     if (pendingGesture) {
       const g = pendingGesture;
@@ -184,7 +204,7 @@ const io: SessionIO = {
       return g;
     }
     const gesture = new Promise<Gesture>((r) => (gestureWaiter = r));
-    const heard = await Promise.race([keyboardMode ? listenByKeyboard() : listenByVoice(), gesture]);
+    const heard = await Promise.race([keyboardMode ? listenByKeyboard() : listenByVoice(exercise), gesture]);
     gestureWaiter = null;
     if (typeof heard === 'string') cancelListening?.(); // gest wygrał — zamykamy nasłuch
     return consumeEnd() ? ['koniec'] : heard;
@@ -206,14 +226,26 @@ const start = async () => {
       // otwartego przez całą Sesję: słuchawki Bluetooth przełączają się wtedy w tryb
       // z mikrofonem raz, a nie przy każdej Próbie (przełączanie gubiło nasłuch).
       micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (onIOS()) {
-        // iOS: otwarty strumień i rozpoznawanie mowy walczą o jedną sesję audio (a głos
-        // przełącza się na cichy głośnik rozmów). Tu chodzi tylko o zgodę — zwalniamy go.
+      if (engine === 'web' && onIOS()) {
+        // Safari na iOS: otwarty strumień i jego rozpoznawanie mowy walczą o jedną sesję
+        // audio. Tu chodzi tylko o zgodę — zwalniamy go. (Model offline słucha właśnie jego.)
         micStream.getTracks().forEach((t) => t.stop());
         micStream = null;
       }
     } catch {
       showWarning('Brak dostępu do mikrofonu. Zezwól na mikrofon dla tej strony (ikona kłódki przy adresie) i spróbuj ponownie.');
+      starting = false;
+      return;
+    }
+  }
+  if (engine === 'offline' && micStream) {
+    // Czekamy na model jeszcze przed opaską — potem Ćwiczący już nie widzi ekranu.
+    try {
+      ear = await openOfflineEar(micStream);
+    } catch (e) {
+      console.error(e);
+      showWarning('Nie udało się uruchomić rozpoznawania mowy w telefonie. Sprawdź internet i odśwież stronę.');
+      micStream.getTracks().forEach((t) => t.stop());
       starting = false;
       return;
     }
@@ -240,6 +272,8 @@ const start = async () => {
   document.body.classList.remove('dimming');
   if (outcome === 'cancel') {
     stopSpeaking();
+    ear?.close();
+    ear = null;
     micStream?.getTracks().forEach((t) => t.stop());
     await wakeLock?.release().catch(() => {});
     if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
@@ -270,6 +304,8 @@ const start = async () => {
       showWarning(`Błąd: ${esc(String(e))}`);
     }
   } finally {
+    ear?.close();
+    ear = null;
     micStream?.getTracks().forEach((t) => t.stop());
     await wakeLock?.release().catch(() => {});
     if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});

@@ -9,9 +9,11 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "voice": "tsx scripts/list-phrases.ts | python3 scripts/generate_voice.py",
-    "deploy": "bash scripts/deploy.sh"
+    "deploy": "bash scripts/deploy.sh",
+    "model": "bash scripts/fetch-model.sh"
   },
   "devDependencies": {
+    "@lichess-org/vosk-browser": "^0.0.3",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vite": "^8.4.1",
