@@ -4,7 +4,9 @@
 Aplikacja pokazuje bodziec na całym ekranie, mówi „gotowe”, słucha odpowiedzi z mikrofonu
 (po polsku lub po angielsku) i od razu mówi, czy trafiłeś. Pojęcia: [CONTEXT.md](CONTEXT.md).
 
-**Wersja online:** https://stanisgawronsky.github.io/blind-vision/ (otwórz w Chrome).
+**Wersja online:** https://stanisgawronsky.github.io/blind-vision/ — na komputerze i Androidzie
+w Chrome, na **iPhonie tylko w Safari** (iOS nie daje rozpoznawania mowy Chrome'owi ani innym
+przeglądarkom) i z włączonym dyktowaniem: Ustawienia → Ogólne → Klawiatura → Dyktowanie.
 
 ## Uruchomienie
 

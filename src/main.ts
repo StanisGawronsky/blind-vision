@@ -6,7 +6,7 @@ import { clearHistory, loadHistory, saveSeries } from './browser/history';
 import { runRitual } from './browser/ritual';
 import { playCue, playTick, unlockAudio } from './browser/sounds';
 import { esc, renderHistory, renderSummary } from './browser/ui';
-import { initVoice, listenOnce, MicrophoneDenied, recognitionSupported } from './browser/speech';
+import { initVoice, listenOnce, MicrophoneDenied, onIOS, speechSupportHere } from './browser/speech';
 import { initRecordedVoice, speak, stopSpeaking } from './browser/voice';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -20,8 +20,9 @@ const typedForm = $<HTMLFormElement>('typed');
 const typedInput = $<HTMLInputElement>('typed-input');
 const warning = $('warning');
 
+const support = speechSupportHere();
 /** Tryb klawiatury: bez rozpoznawania mowy (inna przeglądarka) albo ?klawiatura w adresie. */
-const keyboardMode = !recognitionSupported() || new URLSearchParams(location.search).has('klawiatura');
+const keyboardMode = support !== 'ok' || new URLSearchParams(location.search).has('klawiatura');
 
 const LENGTH_KEY = 'blind-vision.seriesLength';
 const MODE_KEY = 'blind-vision.mode';
@@ -59,8 +60,22 @@ const showWarning = (html: string) => {
   warning.hidden = false;
 };
 
-if (!recognitionSupported()) {
-  showWarning('Ta przeglądarka nie rozpoznaje mowy — użyj <b>Chrome</b> lub <b>Edge</b>. Na razie działa tryb wpisywania odpowiedzi z klawiatury.');
+if (support === 'ios-not-safari') {
+  const url = location.origin + location.pathname;
+  showWarning(`Na iPhonie i iPadzie rozpoznawanie mowy działa tylko w <b>Safari</b> — Chrome i inne
+    przeglądarki dostają od iOS odmowę. Otwórz tę stronę w Safari:
+    <span class="warning-actions">
+      <a class="btn-pill" href="x-safari-${esc(url)}">Otwórz w Safari</a>
+      <button class="btn-pill" id="copy-link" type="button">Kopiuj link</button>
+    </span>
+    <small>Tutaj działa tylko wpisywanie odpowiedzi z klawiatury.</small>`);
+  $('copy-link').addEventListener('click', async (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    await navigator.clipboard?.writeText(url).catch(() => {});
+    btn.textContent = 'Skopiowane — wklej w Safari';
+  });
+} else if (support === 'none') {
+  showWarning('Ta przeglądarka nie rozpoznaje mowy — użyj <b>Chrome</b>, <b>Edge</b> albo <b>Safari</b>. Na razie działa tryb wpisywania odpowiedzi z klawiatury.');
 } else if (keyboardMode) {
   showWarning('Tryb klawiatury (<code>?klawiatura</code>): odpowiedzi wpisujesz zamiast mówić.');
 }
@@ -134,6 +149,12 @@ const start = async () => {
       // otwartego przez całą Sesję: słuchawki Bluetooth przełączają się wtedy w tryb
       // z mikrofonem raz, a nie przy każdej Próbie (przełączanie gubiło nasłuch).
       micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (onIOS()) {
+        // iOS: otwarty strumień i rozpoznawanie mowy walczą o jedną sesję audio (a głos
+        // przełącza się na cichy głośnik rozmów). Tu chodzi tylko o zgodę — zwalniamy go.
+        micStream.getTracks().forEach((t) => t.stop());
+        micStream = null;
+      }
     } catch {
       showWarning('Brak dostępu do mikrofonu. Zezwól na mikrofon dla tej strony (ikona kłódki przy adresie) i spróbuj ponownie.');
       starting = false;
@@ -180,7 +201,10 @@ const start = async () => {
     else result = await runSession(io, { seriesLength, onSeriesComplete: saveSeries });
   } catch (e) {
     failed = true;
-    if (e instanceof MicrophoneDenied) {
+    if (e instanceof MicrophoneDenied && e.message === 'service-not-allowed') {
+      showWarning(`Przeglądarka odmówiła usługi rozpoznawania mowy. Na iPhonie działa ona tylko w <b>Safari</b>
+        i wymaga włączonego dyktowania: <b>Ustawienia → Ogólne → Klawiatura → Dyktowanie</b>.`);
+    } else if (e instanceof MicrophoneDenied) {
       showWarning('Przeglądarka zablokowała mikrofon w trakcie sesji. Zezwól na mikrofon i zacznij od nowa.');
     } else {
       console.error(e);

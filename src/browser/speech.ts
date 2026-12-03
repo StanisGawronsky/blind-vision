@@ -1,4 +1,5 @@
-// Głos (syntezator przeglądarki) i słuch (Web Speech API w Chrome/Edge).
+// Głos (syntezator przeglądarki) i słuch (Web Speech API w Chrome/Edge/Safari).
+import { isIOS, speechSupport, type SpeechSupport } from './support';
 
 interface RecognitionAlternative { transcript: string }
 interface RecognitionResultEvent { results: ArrayLike<ArrayLike<RecognitionAlternative>> }
@@ -20,8 +21,18 @@ const RecognitionImpl: RecognitionCtor | undefined =
   (window as unknown as { SpeechRecognition?: RecognitionCtor }).SpeechRecognition ??
   (window as unknown as { webkitSpeechRecognition?: RecognitionCtor }).webkitSpeechRecognition;
 
-export const recognitionSupported = (): boolean => RecognitionImpl !== undefined;
+/** iPhone/iPad: mikrofon i rozpoznawanie mowy dzielą jedną sesję audio. */
+export const onIOS = (): boolean => isIOS({ userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints ?? 0 });
 
+/** Czy w tej przeglądarce zadziała rozpoznawanie mowy (zob. support.ts). */
+export const speechSupportHere = (): SpeechSupport =>
+  speechSupport({
+    userAgent: navigator.userAgent,
+    maxTouchPoints: navigator.maxTouchPoints ?? 0,
+    hasRecognition: RecognitionImpl !== undefined,
+  });
+
+/** Odmowa mikrofonu ('not-allowed') albo usługi rozpoznawania ('service-not-allowed'); kod w message. */
 export class MicrophoneDenied extends Error {}
 
 // Chrome kończy nasłuch sam po kilku sekundach ciszy; dłuższy brak zdarzeń to zawieszenie.
