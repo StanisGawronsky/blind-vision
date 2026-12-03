@@ -1,7 +1,8 @@
 import { BLINDFOLD_PROMPT } from './domain/phrases';
-import { runLearning, runSession, type SessionIO, type SeriesResult } from './domain/session';
+import { EndSession, runLearning, runSession, type Gesture, type Heard, type SessionIO, type SeriesResult } from './domain/session';
 import { renderStimulus } from './browser/display';
 import { initPointerEffects } from './browser/effects';
+import { gestureRecognizer } from './browser/gestures';
 import { clearHistory, loadHistory, saveSeries } from './browser/history';
 import { runRitual } from './browser/ritual';
 import { playCue, playTick, unlockAudio } from './browser/sounds';
@@ -85,6 +86,13 @@ if (support === 'ios-not-safari') {
 let endRequested = false;
 let cancelListening: (() => void) | null = null;
 
+/** Czy Ćwiczący przerwał Sesję — sprawdza i od razu kasuje (przerwanie działa raz). */
+const consumeEnd = (): boolean => {
+  const was = endRequested;
+  endRequested = false;
+  return was;
+};
+
 const requestEnd = () => {
   endRequested = true;
   stopSpeaking();
@@ -122,15 +130,64 @@ const listenByKeyboard = (): Promise<string[]> =>
     cancelListening = () => done([]);
   });
 
+// --- Gesty: stuknięcie w ekran albo spacja ---
+// Przytrzymanie kończy od razu (jak Esc). Stuknięcie i podwójne trafiają do nasłuchu;
+// gest w trakcie mówienia czeka na najbliższy nasłuch, ale przepada przy nowym Bodźcu.
+
+let gestureWaiter: ((g: Gesture) => void) | null = null;
+let pendingGesture: Gesture | null = null;
+
+const onGesture = (g: Gesture) => {
+  if (stage.hidden) return;
+  if (g === 'hold') return requestEnd();
+  if (gestureWaiter) gestureWaiter(g);
+  else pendingGesture = g;
+};
+const gestures = gestureRecognizer(onGesture);
+
+stage.addEventListener('pointerdown', (e) => {
+  if ((e.target as HTMLElement).closest('form')) return;
+  e.preventDefault();
+  gestures.down();
+});
+stage.addEventListener('pointerup', () => gestures.up());
+stage.addEventListener('pointercancel', () => gestures.reset());
+stage.addEventListener('contextmenu', (e) => e.preventDefault());
+
+const isSpaceGesture = (e: KeyboardEvent) =>
+  e.key === ' ' && !stage.hidden && !(e.target instanceof Element && e.target.closest('input, textarea'));
+
 const io: SessionIO = {
-  show: (s) => renderStimulus(view, s),
-  say: (text) => (endRequested ? Promise.resolve() : speak(text)),
-  cue: (c) => (endRequested ? Promise.resolve() : playCue(c)),
-  pause: (ms) => new Promise((r) => setTimeout(r, endRequested ? 0 : ms)),
-  listen: async () => {
-    if (endRequested) return ['koniec'];
-    const said = await (keyboardMode ? listenByKeyboard() : listenByVoice());
-    return endRequested ? ['koniec'] : said;
+  show: (s) => {
+    pendingGesture = null;
+    renderStimulus(view, s);
+  },
+  // Po przerwaniu (przytrzymanie, Esc) pierwsze wywołanie IO kończy Sesję; jej zamknięcie
+  // („Koniec sesji. Podsumowanie…”) idzie już normalnie — Ćwiczący w opasce je słyszy.
+  say: async (text) => {
+    if (consumeEnd()) throw new EndSession();
+    await speak(text);
+  },
+  cue: async (c) => {
+    if (consumeEnd()) throw new EndSession();
+    await playCue(c);
+  },
+  pause: async (ms) => {
+    if (consumeEnd()) throw new EndSession();
+    await new Promise((r) => setTimeout(r, ms));
+  },
+  listen: async (): Promise<Heard> => {
+    if (consumeEnd()) return ['koniec'];
+    if (pendingGesture) {
+      const g = pendingGesture;
+      pendingGesture = null;
+      return g;
+    }
+    const gesture = new Promise<Gesture>((r) => (gestureWaiter = r));
+    const heard = await Promise.race([keyboardMode ? listenByKeyboard() : listenByVoice(), gesture]);
+    gestureWaiter = null;
+    if (typeof heard === 'string') cancelListening?.(); // gest wygrał — zamykamy nasłuch
+    return consumeEnd() ? ['koniec'] : heard;
   },
 };
 
@@ -191,6 +248,8 @@ const start = async () => {
     return;
   }
   stopSpeaking();
+  gestures.reset();
+  pendingGesture = null;
   stage.hidden = false;
   renderStimulus(view, null);
 
@@ -248,12 +307,20 @@ renderHome();
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !stage.hidden) requestEnd();
+  if (isSpaceGesture(e)) {
+    e.preventDefault();
+    gestures.down();
+    return;
+  }
   // Spacja na ekranie startowym = Start (poza przyciskami i polami, które obsługują ją same).
-  const target = e.target as HTMLElement;
-  if (e.key === ' ' && !home.hidden && !starting && !target.closest('button, input, summary, select, textarea')) {
+  const onControl = e.target instanceof Element && e.target.closest('button, input, summary, select, textarea');
+  if (e.key === ' ' && !home.hidden && !starting && !onControl) {
     e.preventDefault();
     startOnce();
   }
+});
+document.addEventListener('keyup', (e) => {
+  if (isSpaceGesture(e)) gestures.up();
 });
 // Wyjście z pełnego ekranu (Esc w Chrome) też kończy sesję.
 document.addEventListener('fullscreenchange', () => {

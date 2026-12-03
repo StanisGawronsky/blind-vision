@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { EXERCISES, exerciseById } from './exercises';
 import { parseLearningUtterance } from './parse';
 import { allPhrases, splitSegments } from './phrases';
-import { runLearning, type SessionIO } from './session';
+import { runLearning, type Gesture, type SessionIO } from './session';
 
-const scriptedIO = (script: string[]) => {
+const scriptedIO = (script: Array<string | { gesture: Gesture }>) => {
   const said: string[] = [];
   const shown: (string | null)[] = [];
   const io: SessionIO = {
@@ -15,7 +15,7 @@ const scriptedIO = (script: string[]) => {
     listen: async () => {
       const next = script.shift();
       if (next === undefined) throw new Error(`Skrypt się skończył. Ostatnie: ${said.slice(-3).join(' | ')}`);
-      return [next];
+      return typeof next === 'object' ? next.gesture : [next];
     },
   };
   return { io, said, shown };
@@ -65,6 +65,15 @@ describe('runLearning', () => {
 
     expect(said.filter((t) => t === 'To jest czerwony.')).toHaveLength(2);
     expect(said).toContain('Powiedz dalej albo powtórz.');
+    expect(said.at(-1)).toBe('Koniec nauki.');
+  });
+
+  it('gesty: stuknięcie = dalej, podwójne = powtórz nazwę, przytrzymanie = koniec', async () => {
+    const { io, said, shown } = scriptedIO([{ gesture: 'double' }, { gesture: 'tap' }, { gesture: 'hold' }]);
+    await runLearning(io);
+
+    expect(said.filter((t) => t === 'To jest czerwony.')).toHaveLength(2);
+    expect(shown.filter((x) => x !== null)).toEqual(['czerwony', 'pomaranczowy']);
     expect(said.at(-1)).toBe('Koniec nauki.');
   });
 

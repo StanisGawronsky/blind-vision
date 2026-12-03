@@ -285,7 +285,11 @@ button.link:hover { color: #ff9fb0; text-shadow: 0 0 10px rgba(255, 100, 130, 0.
 
 /* ---------- Ekran bodźca: czysty, bez ozdobników ---------- */
 
-#stage { position: fixed; inset: 0; background: #000; cursor: none; z-index: 10; }
+#stage {
+  position: fixed; inset: 0; background: #000; cursor: none; z-index: 10;
+  /* Stuknięcia, podwójne i przytrzymanie to gesty aplikacji — bez zoomu, zaznaczania i menu. */
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
 #view { position: absolute; inset: 0; background: #000; display: grid; place-items: center; }
 .shape { width: min(70vw, 70vh); height: min(70vw, 70vh); color: #fff; }
 .letter { color: #fff; font-weight: 800; font-size: min(70vh, 60vw); line-height: 1; font-family: 'Helvetica Neue', Arial, sans-serif; }

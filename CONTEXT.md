@@ -47,7 +47,11 @@ _Avoid_: zgadywanka, strzał
 Ocena Odpowiedzi: zgodna z Bodźcem albo nie. Po Pudle aplikacja podaje prawidłowy Bodziec.
 
 **Komenda**:
-Słowo sterujące wypowiedziane zamiast Odpowiedzi (powtórz, dalej, tak/nie, koniec), które nie jest oceniane.
+Słowo sterujące wypowiedziane zamiast Odpowiedzi (powtórz, dalej, tak/nie, koniec) albo Gest; nie jest oceniana. Po Serii „nie” i „powtórz” znaczą to samo: ta sama Seria jeszcze raz.
+
+**Gest**:
+Komenda bez słów: stuknięcie w ekran albo spacja. Jedno = dalej, dwa = powtórz, przytrzymanie = koniec. W Próbie pojedyncze stuknięcie nic nie znaczy — Odpowiedź daje się tylko głosem.
+_Avoid_: klik, tap
 
 **Niezrozumienie**:
 Wypowiedź, która nie jest ani rozpoznaną Odpowiedzią, ani Komendą; nie zamyka Próby i nie liczy się jako Pudło.

@@ -19,14 +19,17 @@ Otwórz http://localhost:5173 w **Chrome** (rozpoznawanie mowy działa w Chrome 
 zezwól na mikrofon, wybierz tryb i kliknij **Start**.
 
 **Nauka** — każdy kolor, kształt i litera po kolei, z nazwą („To jest czerwony”);
-powiedz „dalej” (albo nazwę bodźca), żeby przejść do następnego. Nic się nie liczy.
+powiedz „dalej” (albo nazwę bodźca) lub stuknij w ekran, żeby przejść do następnego. Nic się nie liczy.
 
 **Test** — dalej wszystko głosem:
 
 - odpowiedź: „czerwony” / „red”, „gwiazda” / „star”, „A jak Adam”, „te”…
 - „powtórz” — jeszcze raz „gotowe”; „koniec” — podsumowanie i koniec sesji;
-- po serii: „tak” — następne ćwiczenie, „nie” — ta sama seria jeszcze raz;
+- po serii: „tak” — następne ćwiczenie, „nie” albo „powtórz” — ta sama seria jeszcze raz;
 - <kbd>Esc</kbd> kończy sesję.
+
+**Gesty** — bez słów, stuknięciem w ekran albo spacją: **raz** = dalej (w Teście tylko przy pytaniu
+po serii; odpowiedź daje się głosem), **dwa razy** = powtórz, **przytrzymanie** (0,8 s) = koniec.
 
 `http://localhost:5173/?klawiatura` — tryb testowy: odpowiedzi wpisuje się zamiast mówić.
 

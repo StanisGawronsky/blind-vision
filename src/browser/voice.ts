@@ -1,11 +1,17 @@
-// Głos z nagrań wygenerowanych Piperem (npm run voice).
+// Głos z nagrań wygenerowanych przez ElevenLabs (npm run voice).
 // Każdy odcinek wypowiedzi ma swoje mp3; brakujące odcinki czyta syntezator przeglądarki.
 import { splitSegments } from '../domain/phrases';
 import { audioContext } from './sounds';
 import { log, speak as synthSpeak, stopSpeaking as synthStop } from './speech';
 
 const BASE = `${import.meta.env.BASE_URL}voice/`;
-const GAP_MS = { ':': 120, default: 220 };
+/**
+ * Pauzy (nagrania są przycięte z ciszy, więc cały oddech robimy tu): krótka po dwukropku
+ * („Wynik: 7 na 10.”), wyraźna między zdaniami i dłuższa między osobnymi komunikatami
+ * („Koniec serii…” → „Przejść do kształtów?”), żeby nie zlewały się w jeden potok.
+ */
+const GAP_MS = { colon: 220, sentence: 500, utterance: 800 };
+let lastEnded = 0;
 
 let files: Record<string, string> = {};
 const buffers = new Map<string, Promise<AudioBuffer | null>>();
@@ -76,6 +82,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export const speak = async (text: string): Promise<void> => {
   const my = ++generation;
+  const sinceLast = performance.now() - lastEnded;
+  if (lastEnded && sinceLast < GAP_MS.utterance) await sleep(GAP_MS.utterance - sinceLast);
   const segments = splitSegments(text);
   for (let i = 0; i < segments.length; i++) {
     if (my !== generation) return;
@@ -86,8 +94,9 @@ export const speak = async (text: string): Promise<void> => {
     if (my !== generation) return;
     if (buffer) await play(buffer);
     else await synthSpeak(seg);
-    if (i < segments.length - 1) await sleep(seg.endsWith(':') ? GAP_MS[':'] : GAP_MS.default);
+    if (i < segments.length - 1) await sleep(seg.endsWith(':') ? GAP_MS.colon : GAP_MS.sentence);
   }
+  if (my === generation) lastEnded = performance.now();
 };
 
 export const stopSpeaking = (): void => {

@@ -1,15 +1,21 @@
 import { EXERCISES, type Exercise, type ExerciseId, type Stimulus } from './exercises';
-import { parseLearningUtterance, parseTrialUtterance, parseYesNo } from './parse';
+import { parseLearningUtterance, parseTrialUtterance, parseYesNo, type Command, type Parsed } from './parse';
 
 export type Cue = 'ready' | 'hit' | 'miss' | 'unknown';
+
+/** Gest zamiast Komendy: stuknięcie w ekran albo spacja (jedno, dwa, przytrzymanie). */
+export type Gesture = 'tap' | 'double' | 'hold';
+
+/** To, co usłyszał nasłuch: warianty rozpoznania mowy (od najpewniejszego) albo Gest. */
+export type Heard = string[] | Gesture;
 
 /** Wszystko, czym Sesja dotyka świata: ekran, głos, sygnały, mikrofon. */
 export interface SessionIO {
   show(stimulus: Stimulus | null): void;
   say(text: string): Promise<void>;
   cue(cue: Cue): Promise<void>;
-  /** Czeka na wypowiedź; zwraca warianty rozpoznania, od najbardziej pewnego. */
-  listen(): Promise<string[]>;
+  /** Czeka na wypowiedź albo Gest. */
+  listen(): Promise<Heard>;
   pause(ms: number): Promise<void>;
 }
 
@@ -46,7 +52,23 @@ export const pickStimulus = (
   return candidates[Math.floor(random() * candidates.length)];
 };
 
-class EndSession extends Error {}
+/**
+ * Koniec Sesji: po Komendzie „koniec” albo rzucony przez IO, gdy Ćwiczący przerwie
+ * z zewnątrz (przytrzymanie, Esc). Sesja zapisuje rozpoczętą Serię i mówi zamknięcie.
+ */
+export class EndSession extends Error {}
+
+/** Pierwsze słowa Nauki — mówią też, jak przejść dalej bez słów. */
+export const LEARNING_INTRO = 'Tryb nauki. Gdy będziesz gotowy na następny, powiedz dalej albo stuknij w ekran.';
+
+/** Gest to Komenda bez słów: jedno stuknięcie = dalej, dwa = powtórz, przytrzymanie = koniec. */
+const GESTURE_COMMAND: Record<Gesture, Command> = { tap: 'next', double: 'repeat', hold: 'end' };
+
+/** Słucha i odczytuje: mowę podanym parserem, Gest wprost jako Komendę. */
+const hear = async (io: SessionIO, parse: (alternatives: string[]) => Parsed): Promise<Parsed> => {
+  const heard = await io.listen();
+  return typeof heard === 'string' ? { kind: 'command', command: GESTURE_COMMAND[heard] } : parse(heard);
+};
 
 const BLANK_MS = 800;
 
@@ -58,8 +80,10 @@ const runTrial = async (io: SessionIO, exercise: Exercise, stimulus: Stimulus): 
   await io.cue('ready');
   await io.say(exercise.readyPhrase);
   for (;;) {
-    const parsed = parseTrialUtterance(await io.listen(), exercise);
+    const parsed = await hear(io, (alts) => parseTrialUtterance(alts, exercise));
     if (parsed.kind === 'command' && parsed.command === 'end') throw new EndSession();
+    // Stuknięcie w Próbie nic nie robi — Odpowiedź daje się tylko głosem.
+    if (parsed.kind === 'command' && parsed.command === 'next') continue;
     if (parsed.kind === 'command' && parsed.command === 'repeat') {
       await io.say(exercise.readyPhrase);
       continue;
@@ -76,17 +100,18 @@ const runTrial = async (io: SessionIO, exercise: Exercise, stimulus: Stimulus): 
   }
 };
 
-/** Pyta tak/nie aż do skutku. Zwraca true dla „tak”, rzuca EndSession dla „koniec”. */
+/**
+ * Pyta, czy przejść dalej, aż do skutku. „tak”/stuknięcie → true; „nie”, „powtórz”
+ * i podwójne stuknięcie → false (ta sama Seria jeszcze raz); „koniec” rzuca EndSession.
+ */
 const askYesNo = async (io: SessionIO, question: string): Promise<boolean> => {
   await io.say(question);
   for (;;) {
-    const parsed = parseYesNo(await io.listen());
+    const parsed = await hear(io, parseYesNo);
     if (parsed.kind === 'command') {
       if (parsed.command === 'end') throw new EndSession();
-      if (parsed.command === 'yes') return true;
-      if (parsed.command === 'no') return false;
-      await io.say(question);
-      continue;
+      if (parsed.command === 'yes' || parsed.command === 'next') return true;
+      return false;
     }
     await io.cue('unknown');
     await io.say('Powiedz tak albo nie.');
@@ -166,7 +191,7 @@ const runShowing = async (io: SessionIO, exercise: Exercise, stimulus: Stimulus)
   await io.cue('ready');
   await io.say(stimulus.present);
   for (;;) {
-    const parsed = parseLearningUtterance(await io.listen(), exercise);
+    const parsed = await hear(io, (alts) => parseLearningUtterance(alts, exercise));
     if (parsed.kind === 'command' && parsed.command === 'end') throw new EndSession();
     if (parsed.kind === 'command' && parsed.command === 'next') return;
     if (parsed.kind === 'command' && parsed.command === 'repeat') {
@@ -186,10 +211,10 @@ const runShowing = async (io: SessionIO, exercise: Exercise, stimulus: Stimulus)
 export const runLearning = async (io: SessionIO): Promise<void> => {
   let exIndex = 0;
   try {
-    await io.say('Nauka. Mów dalej, gdy będziesz gotowy na następny.');
+    await io.say(LEARNING_INTRO);
     for (;;) {
       const exercise = EXERCISES[exIndex];
-      await io.say(`Nauka: ${exercise.name.toLowerCase()}.`);
+      await io.say(`Ćwiczenie: ${exercise.name.toLowerCase()}.`);
       for (const stimulus of exercise.stimuli) await runShowing(io, exercise, stimulus);
       io.show(null);
       const next = EXERCISES[exIndex + 1];

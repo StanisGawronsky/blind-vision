@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { EXERCISES } from './exercises';
-import { pickStimulus, runSession, type SessionIO, type SeriesResult } from './session';
+import { EndSession, pickStimulus, runSession, type Gesture, type SessionIO, type SeriesResult } from './session';
 
 /** Atrapa IO: odtwarza z góry zapisane wypowiedzi; odpowiedzi mogą zależeć od pokazanego Bodźca. */
-const scriptedIO = (script: Array<string | ((shownId: string | null) => string)>) => {
+/** Linia skryptu: wypowiedź, wypowiedź zależna od Bodźca albo Gest. */
+type Line = string | ((shownId: string | null) => string) | { gesture: Gesture };
+
+const scriptedIO = (script: Line[]) => {
   const said: string[] = [];
   const cues: string[] = [];
   const shown: (string | null)[] = [];
@@ -19,6 +22,7 @@ const scriptedIO = (script: Array<string | ((shownId: string | null) => string)>
     listen: async () => {
       const next = script.shift();
       if (next === undefined) throw new Error(`Skrypt się skończył. Ostatnie: ${said.slice(-3).join(' | ')}`);
+      if (typeof next === 'object') return next.gesture;
       return [typeof next === 'function' ? next(last) : next];
     },
   };
@@ -119,6 +123,48 @@ describe('runSession', () => {
     const { io, shown } = scriptedIO([correct, correct, 'koniec']);
     await runSession(io, { seriesLength: 5 });
     expect(shown.slice(0, 4).map((x) => x === null)).toEqual([true, false, true, false]);
+  });
+});
+
+describe('Gesty w Teście', () => {
+  const tap = { gesture: 'tap' as const };
+  const double = { gesture: 'double' as const };
+  const hold = { gesture: 'hold' as const };
+
+  it('w Próbie: stuknięcie nic nie robi, podwójne powtarza „gotowe”, przytrzymanie kończy', async () => {
+    const { io, said, cues } = scriptedIO([tap, double, correct, hold]);
+    const result = await runSession(io, { seriesLength: 2 });
+
+    expect(said.filter((t) => t === 'Kolor gotowy.')).toHaveLength(3); // 2 w pierwszej Próbie, 1 w drugiej
+    expect(said).not.toContain('Nie zrozumiałem, powtórz.');
+    expect(cues).not.toContain('unknown');
+    expect(result[0].trials).toEqual([expect.objectContaining({ hit: true })]);
+    expect(said.at(-1)).toContain('Koniec sesji.');
+  });
+
+  it('po Serii: stuknięcie = tak, podwójne i „powtórz” = ta sama Seria jeszcze raz', async () => {
+    const { io, said } = scriptedIO([correct, double, correct, 'powtórz', correct, tap, correct, 'koniec']);
+    const result = await runSession(io, { seriesLength: 1 });
+
+    expect(result.map((s) => s.exerciseId)).toEqual(['kolory', 'kolory', 'kolory', 'ksztalty']);
+    expect(said.filter((t) => t === 'Powtarzamy kolory.')).toHaveLength(2);
+  });
+});
+
+describe('przerwanie z zewnątrz (przytrzymanie, Esc)', () => {
+  it('IO rzuca EndSession w trakcie mówienia — Sesja zapisuje Próby i mówi podsumowanie', async () => {
+    const { io, said } = scriptedIO([correct, correct]);
+    let readies = 0;
+    const say = io.say;
+    io.say = async (t) => {
+      if (t === 'Kolor gotowy.' && ++readies === 2) throw new EndSession();
+      return say(t);
+    };
+    const result = await runSession(io, { seriesLength: 5 });
+
+    expect(result).toHaveLength(1);
+    expect(result[0].trials).toHaveLength(1);
+    expect(said.at(-1)).toBe('Koniec sesji. Podsumowanie. Kolory: 1 na 1.');
   });
 });
 

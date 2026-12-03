@@ -1,5 +1,5 @@
 import { EXERCISES } from './exercises';
-import { trialsWord } from './session';
+import { LEARNING_INTRO, trialsWord } from './session';
 
 /** Co mówi głos tuż po „Start”, zanim ruszy Sesja (czas na założenie opaski). */
 export const BLINDFOLD_PROMPT = 'Załóż opaskę. Zaczynamy za chwilę.';
@@ -29,13 +29,11 @@ export const allPhrases = (): string[] => {
     'Wynik:',
     'Koniec sesji.',
     'Podsumowanie.',
-    'Nauka.',
-    'Mów dalej, gdy będziesz gotowy na następny.',
-    'Nauka:',
     'Powiedz dalej albo powtórz.',
     'Koniec nauki.',
   ]);
   splitSegments(BLINDFOLD_PROMPT).forEach((p) => out.add(p));
+  splitSegments(LEARNING_INTRO).forEach((p) => out.add(p));
   for (const ex of EXERCISES) {
     out.add(ex.readyPhrase);
     out.add(`${ex.name.toLowerCase()}.`);
