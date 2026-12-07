@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { EXERCISES } from './exercises';
 import {
   EndSession,
-  LEVEL_UP,
   MASTERED,
   pickStimulus,
   runSession,
@@ -149,7 +148,7 @@ describe('runSession', () => {
 
     expect(result.map((s) => s.exerciseId)).toEqual(['kolory']);
     expect(said.filter((t) => t === 'Powiedz tak albo nie.')).toHaveLength(2);
-    expect(said).toContain('Ćwiczenie: kształty. Poziom pierwszy. Do wyboru: koło albo krzyż. 1 próba.');
+    expect(said).toContain('Ćwiczenie: kształty. Do wyboru: koło, krzyż, trójkąt, kwadrat, gwiazda albo serce. 1 próba.');
   });
 
   it('„koniec” w pierwszej Próbie: nic nie zapisuje', async () => {
@@ -230,51 +229,41 @@ describe('nagrania głosu', () => {
   });
 });
 
-describe('Poziomy', () => {
-  it('od Kolorów: Poziom pierwszy, w grze tylko czerwony i niebieski', async () => {
-    const { io, said, shown } = scriptedIO([...Array(6).fill(correct), 'koniec']);
-    const result = await runSession(io, { seriesLength: 6, ...fromColors, random: cycle([0.1, 0.9]) });
+describe('pełny zestaw Bodźców', () => {
+  it('od Kolorów: w grze wszystkie 6 kolorów, „Do wyboru” wymienia każdy', async () => {
+    const { io, said, shown } = scriptedIO([...Array(12).fill(correct), 'koniec']);
+    const result = await runSession(io, {
+      seriesLength: 12,
+      ...fromColors,
+      random: cycle([0.05, 0.2, 0.4, 0.55, 0.7, 0.9]),
+    });
 
-    expect(said[0]).toBe('Ćwiczenie: kolory. Poziom pierwszy. Do wyboru: czerwony albo niebieski. 6 prób.');
-    expect(new Set(shown.filter(Boolean))).toEqual(new Set(['czerwony', 'niebieski']));
-    expect(result[0].choices).toBe(2);
+    expect(said[0]).toBe(
+      'Ćwiczenie: kolory. Do wyboru: czerwony, niebieski, żółty, zielony, pomarańczowy albo fioletowy. 12 prób.',
+    );
+    expect(new Set(shown.filter(Boolean))).toEqual(
+      new Set(['czerwony', 'niebieski', 'zolty', 'zielony', 'pomaranczowy', 'fioletowy']),
+    );
+    expect(result[0].choices).toBe(6);
   });
 
-  it('Odpowiedź spoza Poziomu nie jest Pudłem: przypomina, z czego wybierać, i słucha dalej', async () => {
-    const { io, said, cues } = scriptedIO(['zielony', correct, 'koniec']);
-    const result = await runSession(io, { seriesLength: 2, ...fromColors });
-
-    expect(result[0].trials).toEqual([expect.objectContaining({ hit: true })]);
-    expect(cues).toContain('unknown');
-    expect(said).toContain('Do wyboru: czerwony albo niebieski.');
-  });
-
-  it('dość Trafień w ostatnich 10 Próbach: „Następny poziom”, kolejna Seria ma o Bodziec więcej', async () => {
-    const { io, said } = scriptedIO([...Array(10).fill(correct), 'nie', correct, 'koniec']);
-    const result = await runSession(io, { seriesLength: 10, ...fromColors });
-
-    expect(said).toContain(LEVEL_UP);
-    expect(said).toContain('Ćwiczenie: kolory. Poziom drugi. Do wyboru: czerwony, niebieski albo żółty. 10 prób.');
-    expect(result.map((s) => s.choices)).toEqual([2, 3]);
-  });
-
-  it('za mało Trafień: zostaje ten sam Poziom', async () => {
-    const script = [...Array(3).fill(wrongColor), ...Array(7).fill(correct), 'nie', 'koniec'];
-    const { io, said } = scriptedIO(script);
-    await runSession(io, { seriesLength: 10, ...fromColors });
-
-    expect(said).not.toContain(LEVEL_UP);
-    expect(said.filter((t) => t.includes('Poziom pierwszy.'))).toHaveLength(2);
-  });
-
-  it('zaliczony ostatni Poziom: „Ćwiczenie opanowane”, następna Sesja zaczyna od kolejnego Ćwiczenia', async () => {
-    const first = scriptedIO([...Array(10).fill(correct), 'koniec']);
-    const done = await runSession(first.io, { seriesLength: 10 });
+  it('7 Trafień w ostatnich 10 Próbach: „Ćwiczenie opanowane”, następna Sesja zaczyna od kolejnego Ćwiczenia', async () => {
+    const first = scriptedIO([...Array(3).fill(wrongColor), ...Array(7).fill(correct), 'koniec']);
+    const done = await runSession(first.io, { seriesLength: 10, ...fromColors });
     expect(first.said).toContain(MASTERED);
 
     const second = scriptedIO(['koniec']);
-    await runSession(second.io, { seriesLength: 10, history: done });
-    expect(second.said[0]).toMatch(/^Ćwiczenie: kolory\. Poziom pierwszy\./);
+    await runSession(second.io, { seriesLength: 10, history: [...fromColors.history, ...done] });
+    expect(second.said[0]).toMatch(/^Ćwiczenie: kształty\. Do wyboru: koło, krzyż/);
+  });
+
+  it('za mało Trafień: bez Opanowania, zostajemy przy Kolorach', async () => {
+    const script = [...Array(4).fill(wrongColor), ...Array(6).fill(correct), 'nie', 'koniec'];
+    const { io, said } = scriptedIO(script);
+    await runSession(io, { seriesLength: 10, ...fromColors });
+
+    expect(said).not.toContain(MASTERED);
+    expect(said.filter((t) => t.startsWith('Ćwiczenie: kolory.'))).toHaveLength(2);
   });
 
   it('wprowadzenie głosem tylko na życzenie, przed pierwszym Ćwiczeniem', async () => {

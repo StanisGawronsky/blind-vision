@@ -35,13 +35,13 @@ export interface SeriesResult {
   trials: TrialResult[];
   /** Planowana liczba Prób (Seria przerwana „koniec” ma ich mniej). */
   planned: number;
-  /** Ile Bodźców było w grze (Poziom); brak w Seriach sprzed Poziomów — wtedy wszystkie. */
+  /** Ile Bodźców było w grze (zawsze wszystkie; Serie z czasów Poziomów mogły mieć mniej, najstarsze nie mają zapisu). */
   choices?: number;
 }
 
 export interface SessionOptions {
   seriesLength: number;
-  /** Wcześniejsze Serie — z nich liczą się Poziomy i Ćwiczenie, od którego zaczynamy. */
+  /** Wcześniejsze Serie — z nich liczy się Opanowanie i Ćwiczenie, od którego zaczynamy. */
   history?: SeriesResult[];
   /** Powiedzieć na początku krótkie wprowadzenie (pierwsza Sesja). */
   intro?: boolean;
@@ -80,20 +80,15 @@ export const LEARNING_INTRO = 'Tryb nauki. Gdy będziesz gotowy na następny, po
 export const SPOKEN_INTRO =
   'Kilka słów na start. Rozluźnij się i oddychaj spokojnie. Nie zgaduj na siłę: powiedz pierwsze wrażenie. Pomyłki są częścią nauki.';
 
-export const LEVEL_UP = 'Brawo! Następny poziom.';
 /** Pytanie po Serii w Protokole, dopóki Ćwiczenie nie jest Opanowane. */
 export const ANOTHER_SERIES = 'Jeszcze jedna seria?';
 export const MASTERED = 'Brawo! Ćwiczenie opanowane.';
 
 export const ORDINALS = ['pierwszy', 'drugi', 'trzeci', 'czwarty', 'piąty', 'szósty'];
 
-/** „Poziom drugi.” — tylko dla Ćwiczeń z więcej niż jednym Poziomem. */
-export const levelPhrase = (exercise: Exercise, level: number): string =>
-  exercise.levels.length > 1 ? `Poziom ${ORDINALS[level]}.` : '';
-
-/** „Do wyboru: czerwony, niebieski albo żółty.” — Bodźce w grze. */
-export const choicesPhrase = (exercise: Exercise, choices: number): string => {
-  const names = exercise.stimuli.slice(0, choices).map((s) => s.spoken);
+/** „Do wyboru: czerwony, niebieski, …, albo fioletowy.” — wszystkie Bodźce Ćwiczenia. */
+export const choicesPhrase = (exercise: Exercise): string => {
+  const names = exercise.stimuli.map((s) => s.spoken);
   return `Do wyboru: ${names.slice(0, -1).join(', ')} albo ${names.at(-1)}.`;
 };
 
@@ -115,8 +110,8 @@ const hear = async (
 
 const BLANK_MS = 800;
 
-/** Jedna Próba. Zwraca wynik albo rzuca EndSession po „koniec”. `choices`: ile Bodźców jest w grze. */
-const runTrial = async (io: SessionIO, exercise: Exercise, stimulus: Stimulus, choices: number): Promise<TrialResult> => {
+/** Jedna Próba. Zwraca wynik albo rzuca EndSession po „koniec”. */
+const runTrial = async (io: SessionIO, exercise: Exercise, stimulus: Stimulus): Promise<TrialResult> => {
   io.show(null);
   await io.pause(BLANK_MS);
   io.show(stimulus);
@@ -134,12 +129,6 @@ const runTrial = async (io: SessionIO, exercise: Exercise, stimulus: Stimulus, c
     if (parsed.kind !== 'answer') {
       await io.cue('unknown');
       await io.say('Nie zrozumiałem, powtórz.');
-      continue;
-    }
-    // Bodziec spoza Poziomu nie jest Pudłem — przypominamy, z czego wybierać.
-    if (!exercise.stimuli.slice(0, choices).some((s) => s.id === parsed.stimulusId)) {
-      await io.cue('unknown');
-      await io.say(choicesPhrase(exercise, choices));
       continue;
     }
     const hit = parsed.stimulusId === stimulus.id;
@@ -179,8 +168,8 @@ const scorePhrase = (exercise: Exercise, s: SeriesResult): string =>
 
 /**
  * Cała Sesja: Światło → Kolory → Kształty → Napisy, od pierwszego nieopanowanego Ćwiczenia,
- * każda Seria na bieżącym Poziomie. Po Serii ewentualnie „Następny poziom” i pytanie
- * o przejście dalej („nie” powtarza Serię tego samego Ćwiczenia). Kończy się po Napisach
+ * każda Seria na wszystkich Bodźcach Ćwiczenia. Po Serii ewentualnie „Ćwiczenie opanowane”
+ * i pytanie o przejście dalej („nie” powtarza Serię tego samego Ćwiczenia). Kończy się po Napisach
  * albo po „koniec” podsumowaniem głosem. Zwraca wszystkie Serie (także przerwaną, jeśli miała Próby).
  */
 export const runSession = async (io: SessionIO, options: SessionOptions): Promise<SeriesResult[]> => {
@@ -204,22 +193,20 @@ export const runSession = async (io: SessionIO, options: SessionOptions): Promis
       const n = options.seriesLength;
       const opening = [
         `Ćwiczenie: ${exercise.name.toLowerCase()}.`,
-        levelPhrase(exercise, before.level),
-        choicesPhrase(exercise, before.choices),
+        choicesPhrase(exercise),
         `${n} ${trialsWord(n)}.`,
       ];
-      await io.say(opening.filter(Boolean).join(' '));
+      await io.say(opening.join(' '));
       current = {
         exerciseId: exercise.id,
         startedAt: now().toISOString(),
         trials: [],
         planned: n,
-        choices: before.choices,
+        choices: exercise.stimuli.length,
       };
-      const pool = exercise.stimuli.slice(0, before.choices);
       for (let i = 0; i < n; i++) {
-        const stimulus = pickStimulus(pool, random);
-        current.trials.push(await runTrial(io, exercise, stimulus, before.choices));
+        const stimulus = pickStimulus(exercise.stimuli, random);
+        current.trials.push(await runTrial(io, exercise, stimulus));
       }
       const series = current;
       current = null;
@@ -228,7 +215,6 @@ export const runSession = async (io: SessionIO, options: SessionOptions): Promis
       await io.say(`Koniec serii. Wynik: ${hits(series)} na ${series.trials.length}.`);
       const after = progressOf(exercise, [...history, ...done]);
       if (after.mastered && !before.mastered) await io.say(MASTERED);
-      else if (after.level > before.level) await io.say(LEVEL_UP);
 
       const next = EXERCISES[exIndex + 1];
       if (options.guided && !after.mastered) {

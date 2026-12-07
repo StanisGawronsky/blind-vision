@@ -1,7 +1,6 @@
 // Ćwiczenia i ich Bodźce. Słowa rozpoznawania są po normalizacji
 // (małe litery, bez polskich znaków) — patrz normalize() w parse.ts.
-// Kolejność Bodźców jest kolejnością dochodzenia na kolejnych Poziomach: najpierw
-// najbardziej różne (czerwony–niebieski, koło–krzyż, O–T).
+// W każdej Serii w grze są wszystkie Bodźce Ćwiczenia; ich kolejność to kolejność w „Do wyboru: …”.
 
 export type ExerciseId = 'swiatlo' | 'kolory' | 'ksztalty' | 'napisy';
 
@@ -38,8 +37,6 @@ export interface Exercise {
   readyPhrase: string;
   /** Czy w Odpowiedzi liczy się tylko pierwsze trafione słowo („A jak Adam”). */
   firstMatchWins: boolean;
-  /** Ile Bodźców jest w grze na kolejnych Poziomach (pierwsze N z `stimuli`). */
-  levels: number[];
   stimuli: Stimulus[];
 }
 
@@ -110,7 +107,6 @@ export const EXERCISES: Exercise[] = [
     genitive: 'światła',
     readyPhrase: 'Ekran gotowy.',
     firstMatchWins: false,
-    levels: [2],
     stimuli: [
       light('jasno', '#ffffff', ['white', 'light', 'bright', 'swiatlo', 'swiatla'], ['jasn', 'bial']),
       light('ciemno', '#000000', ['black', 'dark', 'ciemnosc'], ['ciemn', 'czarn']),
@@ -122,7 +118,6 @@ export const EXERCISES: Exercise[] = [
     genitive: 'kolorów',
     readyPhrase: 'Kolor gotowy.',
     firstMatchWins: false,
-    levels: [2, 3, 4, 6],
     stimuli: [
       color('czerwony', 'czerwony', '#ff0000', ['red'], ['czerwon', 'czerwien']),
       color('niebieski', 'niebieski', '#0044ff', ['blue', 'blekit', 'granat', 'granatowy'], ['niebiesk']),
@@ -138,7 +133,6 @@ export const EXERCISES: Exercise[] = [
     genitive: 'kształtów',
     readyPhrase: 'Kształt gotowy.',
     firstMatchWins: false,
-    levels: [2, 3, 4, 6],
     stimuli: [
       shape('kolo', 'koło', 'To było koło.', ['kolo', 'kolko', 'okrag', 'kula', 'circle', 'round', 'ball'], ['okreg']),
       shape('krzyz', 'krzyż', 'To był krzyż.', ['plus', 'cross', 'x'], ['krzyz']),
@@ -154,7 +148,6 @@ export const EXERCISES: Exercise[] = [
     genitive: 'napisów',
     readyPhrase: 'Litera gotowa.',
     firstMatchWins: true,
-    levels: [2, 4, 6, 10],
     stimuli: [
       letter('O', ['oh', 'ou']),
       letter('T', ['te', 'tea', 'tee']),

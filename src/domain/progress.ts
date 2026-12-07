@@ -1,13 +1,16 @@
-// Postęp: Poziomy w Ćwiczeniu i Opanowanie, liczone wprost z historii Serii.
-// Ćwiczenie zaczyna się od dwóch Bodźców; kolejne dochodzą, gdy w ostatnich Próbach na danym
-// Poziomie Ćwiczący trafia wyraźnie częściej, niż dałoby zgadywanie.
+// Postęp: Opanowanie Ćwiczenia, liczone wprost z historii Serii. W każdej Serii w grze są
+// wszystkie Bodźce Ćwiczenia; Ćwiczenie jest Opanowane, gdy w ostatnich Próbach Ćwiczący
+// trafia wyraźnie częściej, niż dałoby zgadywanie.
 import { EXERCISES, type Exercise, type ExerciseId } from './exercises';
 import type { SeriesResult } from './session';
 
-/** Ile ostatnich Prób na Poziomie decyduje o przejściu dalej. */
+/** Ile ostatnich Prób decyduje o Opanowaniu. */
 export const WINDOW = 10;
 
-/** Ile jest Bodźców w grze w danej Serii (stare Serie, sprzed Poziomów, miały wszystkie). */
+/**
+ * Ile Bodźców było w grze w danej Serii. Najstarsze Serie nie mają tego zapisu — miały
+ * wszystkie; Serie z czasów Poziomów mogły mieć mniej.
+ */
 export const choicesOf = (s: SeriesResult): number =>
   s.choices ?? EXERCISES.find((e) => e.id === s.exerciseId)?.stimuli.length ?? 1;
 
@@ -21,34 +24,23 @@ export const passHits = (choices: number): number => {
 };
 
 export interface Progress {
-  /** Numer Poziomu od 0. */
-  level: number;
-  /** Ile Bodźców jest w grze na tym Poziomie. */
-  choices: number;
-  /** Ostatni Poziom zaliczony — Ćwiczenie Opanowane. */
+  /** Ćwiczenie Opanowane — zalicza jego Etap w Protokole. */
   mastered: boolean;
 }
 
 /**
- * Poziom Ćwiczenia po podanych Seriach (w kolejności rozegrania). Liczą się tylko Serie
- * rozegrane na bieżącym Poziomie; po każdej sprawdzamy ostatnie WINDOW Prób tego Poziomu.
+ * Postęp w Ćwiczeniu po podanych Seriach (w kolejności rozegrania). Liczą się tylko Serie na
+ * pełnym zestawie Bodźców; po każdej sprawdzamy ostatnie WINDOW Prób. Opanowanie zostaje.
  */
 export const progressOf = (exercise: Exercise, series: SeriesResult[]): Progress => {
-  let level = 0;
-  let mastered = false;
+  const all = exercise.stimuli.length;
   let window: boolean[] = [];
   for (const s of series) {
-    if (s.exerciseId !== exercise.id || s.choices !== exercise.levels[level] || mastered) continue;
+    if (s.exerciseId !== exercise.id || choicesOf(s) !== all) continue;
     window = [...window, ...s.trials.map((t) => t.hit)].slice(-WINDOW);
-    if (window.length < WINDOW || window.filter(Boolean).length < passHits(exercise.levels[level])) continue;
-    if (level < exercise.levels.length - 1) {
-      level++;
-      window = [];
-    } else {
-      mastered = true;
-    }
+    if (window.length === WINDOW && window.filter(Boolean).length >= passHits(all)) return { mastered: true };
   }
-  return { level, choices: exercise.levels[level], mastered };
+  return { mastered: false };
 };
 
 /** Od którego Ćwiczenia zaczyna się Sesja: pierwsze nieopanowane (gdy wszystkie — od pierwszego). */

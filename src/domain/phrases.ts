@@ -6,8 +6,6 @@ import {
   ANOTHER_SERIES,
   choicesPhrase,
   LEARNING_INTRO,
-  LEVEL_UP,
-  levelPhrase,
   MASTERED,
   SPOKEN_INTRO,
   trialsWord,
@@ -61,7 +59,7 @@ export const allPhrases = (): string[] => {
   ]);
   [BLINDFOLD_PROMPT, PAUSED_PROMPT, RESUMED_PROMPT].flatMap(splitSegments).forEach((p) => out.add(p));
   const texts = [
-    LEARNING_INTRO, SPOKEN_INTRO, LEVEL_UP, MASTERED, ANOTHER_SERIES, NOTICE_QUESTION,
+    LEARNING_INTRO, SPOKEN_INTRO, MASTERED, ANOTHER_SERIES, NOTICE_QUESTION,
     ...[true, false].flatMap((noticed) => [noticeReply(noticed, true), noticeReply(noticed, false)]),
     ...[...CALM_FULL, ...CALM_SHORT].map((step) => step.say),
     ...STAGES.map(stageAnnouncement),
@@ -69,10 +67,7 @@ export const allPhrases = (): string[] => {
   ];
   for (const text of texts) splitSegments(text).forEach((p) => out.add(p));
   for (const ex of EXERCISES) {
-    ex.levels.forEach((choices, level) => {
-      splitSegments(levelPhrase(ex, level)).forEach((p) => out.add(p));
-      splitSegments(choicesPhrase(ex, choices)).forEach((p) => out.add(p));
-    });
+    splitSegments(choicesPhrase(ex)).forEach((p) => out.add(p));
     out.add(ex.readyPhrase);
     out.add(`${ex.name.toLowerCase()}.`);
     out.add(`${ex.name}:`);

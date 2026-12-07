@@ -73,13 +73,12 @@ describe('protocolStage i protocolPlan', () => {
     expect(protocolStage([series('swiatlo', 2, 10)], [full(true)])).toBe('kolory');
   });
 
-  it('plan na ekran: Etapy z ich stanem, poziom i kroki', () => {
-    const plan = protocolPlan([series('swiatlo', 2, 10), series('kolory', 2, 9)], [full(true)]);
+  it('plan na ekran: Etapy z ich stanem i kroki, w grze wszystkie Bodźce', () => {
+    const plan = protocolPlan([series('swiatlo', 2, 10), series('kolory', 6, 6)], [full(true)]);
     expect(plan.stage).toBe('kolory');
     expect(plan.index).toBe(2);
-    expect(plan.level).toBe('poziom 2 z 4');
     expect(plan.stages.map((s) => s.state)).toEqual(['done', 'done', 'current', 'next', 'next']);
-    expect(plan.steps.join(' ')).toContain('Do wyboru: czerwony, niebieski, żółty.');
+    expect(plan.steps.join(' ')).toContain('Do wyboru: czerwony, niebieski, żółty, zielony, pomarańczowy, fioletowy.');
     expect(protocolPlan([], []).steps.join(' ')).toContain('10 minut');
   });
 });
@@ -169,10 +168,10 @@ describe('runProtocol', () => {
     expect(said.at(-1)).toBe('Koniec sesji.');
   });
 
-  it('Wolny wybór Ćwiczenia: zaczyna od wybranego, na jego bieżącym Poziomie', async () => {
+  it('Wolny wybór Ćwiczenia: zaczyna od wybranego, zawsze ze wszystkimi Bodźcami', async () => {
     const { io, said } = scriptedIO(['koniec']);
     await runSession(io, { seriesLength: 5, exercise: 'ksztalty', history: [series('ksztalty', 2, 10)] });
-    expect(said[0]).toBe('Ćwiczenie: kształty. Poziom drugi. Do wyboru: koło, krzyż albo trójkąt. 5 prób.');
+    expect(said[0]).toBe('Ćwiczenie: kształty. Do wyboru: koło, krzyż, trójkąt, kwadrat, gwiazda albo serce. 5 prób.');
   });
 
   it('każdy odcinek, który mówi Protokół, ma nagranie', async () => {
@@ -189,9 +188,7 @@ describe('runProtocol', () => {
       for (const segment of said.flatMap(splitSegments)) expect(known, segment).toContain(segment);
     }
     for (const stage of STAGES.slice(1)) {
-      const history = EXERCISES.slice(0, STAGES.indexOf(stage) - 1).flatMap((e) =>
-        e.levels.map((c) => series(e.id, c, 10)),
-      );
+      const history = EXERCISES.slice(0, STAGES.indexOf(stage) - 1).map((e) => series(e.id, e.stimuli.length, 10));
       const { io, said } = scriptedIO(['koniec']);
       await runProtocol(io, { calm: [full(true)], history });
       for (const segment of said.flatMap(splitSegments)) expect(known, `${stage}: ${segment}`).toContain(segment);

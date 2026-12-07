@@ -23,39 +23,38 @@ describe('passHits', () => {
 });
 
 describe('progressOf', () => {
-  it('bez historii: Poziom pierwszy, dwa Bodźce', () => {
-    expect(progressOf(kolory, [])).toEqual({ level: 0, choices: 2, mastered: false });
+  it('bez historii: nieopanowane', () => {
+    expect(progressOf(kolory, [])).toEqual({ mastered: false });
   });
 
-  it('liczy ostatnie 10 Prób na Poziomie, także z kilku krótkich Serii', () => {
-    const five = series('kolory', 2, times(5, true));
-    expect(progressOf(kolory, [five]).level).toBe(0);
-    expect(progressOf(kolory, [five, five]).level).toBe(1);
+  it('wszystkie 6 kolorów: 7 Trafień w ostatnich 10 Próbach, także z kilku krótkich Serii', () => {
+    const four = series('kolory', 6, times(4, true));
+    expect(progressOf(kolory, [four]).mastered).toBe(false);
+    expect(progressOf(kolory, [four, series('kolory', 6, [false, false, false, true, true, true])]).mastered).toBe(true);
+    expect(progressOf(kolory, [four, series('kolory', 6, [false, false, false, false, true, true])]).mastered).toBe(false);
   });
 
-  it('dawne Pudła wypadają z okna: 3 Pudła, potem 8 Trafień z rzędu wystarczy', () => {
-    const s = series('kolory', 2, [...times(3, false), ...times(7, true)]);
-    expect(progressOf(kolory, [s]).level).toBe(0);
-    expect(progressOf(kolory, [s, series('kolory', 2, [true])]).level).toBe(1);
+  it('dawne Pudła wypadają z okna: 4 Pudła, potem 7 Trafień z rzędu wystarczy', () => {
+    const s = series('kolory', 6, [...times(4, false), ...times(6, true)]);
+    expect(progressOf(kolory, [s]).mastered).toBe(false);
+    expect(progressOf(kolory, [s, series('kolory', 6, [true])]).mastered).toBe(true);
   });
 
-  it('nie liczy Serii z innego Poziomu, innego Ćwiczenia ani sprzed Poziomów', () => {
-    const others = [
-      series('kolory', 3, times(10, true)),
-      series('ksztalty', 2, times(10, true)),
-      series('kolory', undefined, times(10, true)),
-    ];
-    expect(progressOf(kolory, others).level).toBe(0);
+  it('liczy najstarsze Serie (bez zapisu — miały wszystkie), nie liczy tych z mniejszą liczbą Bodźców', () => {
+    expect(progressOf(kolory, [series('kolory', undefined, times(10, true))]).mastered).toBe(true);
+    const others = [series('kolory', 2, times(10, true)), series('kolory', 4, times(10, true)), series('ksztalty', 6, times(10, true))];
+    expect(progressOf(kolory, others).mastered).toBe(false);
   });
 
-  it('po awansie okno zaczyna się od nowa', () => {
-    const history = [series('kolory', 2, times(10, true)), series('kolory', 3, times(7, true))];
-    expect(progressOf(kolory, history)).toEqual({ level: 1, choices: 3, mastered: false });
+  it('Opanowanie zostaje, choćby później szło gorzej', () => {
+    const history = [series('kolory', 6, times(10, true)), series('kolory', 6, times(10, false))];
+    expect(progressOf(kolory, history).mastered).toBe(true);
   });
 
-  it('zaliczony ostatni Poziom to Opanowanie (Poziom zostaje ostatni)', () => {
-    const history = [2, 3, 4, 6].map((c) => series('kolory', c, times(10, true)));
-    expect(progressOf(kolory, history)).toEqual({ level: 3, choices: 6, mastered: true });
+  it('Światło (dwa Bodźce): 8 na 10', () => {
+    const swiatlo = exerciseById('swiatlo');
+    expect(progressOf(swiatlo, [series('swiatlo', 2, [...times(3, false), ...times(7, true)])]).mastered).toBe(false);
+    expect(progressOf(swiatlo, [series('swiatlo', 2, [...times(2, false), ...times(8, true)])]).mastered).toBe(true);
   });
 });
 
@@ -66,9 +65,9 @@ describe('startExercise', () => {
     expect(startExercise([light])).toBe('kolory');
     const all = [
       light,
-      ...[2, 3, 4, 6].map((c) => series('kolory', c, times(10, true))),
-      ...[2, 3, 4, 6].map((c) => series('ksztalty', c, times(10, true))),
-      ...[2, 4, 6, 10].map((c) => series('napisy', c, times(10, true))),
+      series('kolory', 6, times(10, true)),
+      series('ksztalty', 6, times(10, true)),
+      series('napisy', 10, times(10, true)),
     ];
     expect(startExercise(all)).toBe('swiatlo');
   });

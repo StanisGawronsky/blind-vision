@@ -1,7 +1,7 @@
 // Widoki historii i podsumowania: kafle statystyk, oś czasu serii, wskaźniki kołowe,
 // pomyłki pokazane prawdziwymi próbkami kolorów, kształtami i literami.
 import { calmPassed, CALM_ATTEMPTS_TO_PASS, type CalmResult } from '../domain/calm';
-import { EXERCISES, exerciseById, type Exercise } from '../domain/exercises';
+import { EXERCISES, exerciseById } from '../domain/exercises';
 import { INTRO, INTRO_SOURCE } from '../domain/intro';
 import { choicesOf, progressOf } from '../domain/progress';
 import { STAGES, stageName, type ProtocolPlan, type StageId } from '../domain/protocol';
@@ -16,25 +16,18 @@ const pct = (x: number): number => Math.round(x * 100);
 const stimuli = new Map(EXERCISES.flatMap((e) => e.stimuli.map((s) => [s.id, s] as const)));
 const exerciseName = (id: string): string => EXERCISES.find((e) => e.id === id)?.name ?? id;
 
-/** „poziom 2 z 4” (albo nic, gdy Ćwiczenie ma jeden Poziom). */
-const levelOf = (exercise: Exercise | undefined, choices: number): string => {
-  if (!exercise || exercise.levels.length < 2) return '';
-  const i = exercise.levels.indexOf(choices);
-  return i < 0 ? '' : `poziom ${i + 1} z ${exercise.levels.length}`;
-};
-
 /** Karta Protokołu: Etapy, dzisiejszy Etap i co zrobić krok po kroku. */
 export const renderProtocol = (plan: ProtocolPlan): string => `
   <div class="label">Protokół · etap ${plan.index + 1} z ${plan.stages.length}</div>
   <ol class="stages">${plan.stages
     .map((s) => `<li data-state="${s.state}" data-ex="${s.id}"><i></i>${esc(s.name)}</li>`)
     .join('')}</ol>
-  <h2 class="today">Dziś: ${esc(plan.title)}${plan.level ? ` <small>${esc(plan.level)}</small>` : ''}</h2>
+  <h2 class="today">Dziś: ${esc(plan.title)}</h2>
   <ol class="today-steps">${plan.steps.map((step) => `<li>${esc(step)}</li>`).join('')}</ol>`;
 
 const fullCalms = (calm: CalmResult[]) => calm.filter((c) => c.kind === 'full');
 
-/** Kafelki Wolnego wyboru: Wyciszenie i Ćwiczenia z bieżącym Poziomem. */
+/** Kafelki Wolnego wyboru: Wyciszenie i Ćwiczenia (ile Bodźców do wyboru albo „opanowane”). */
 export const renderFreePicker = (history: SeriesResult[], calm: CalmResult[], selected: StageId): string =>
   STAGES.map((id) => {
     let info: string;
@@ -43,7 +36,7 @@ export const renderFreePicker = (history: SeriesResult[], calm: CalmResult[], se
     } else {
       const exercise = exerciseById(id);
       const p = progressOf(exercise, history);
-      info = p.mastered ? 'opanowane' : levelOf(exercise, p.choices) || 'jeden poziom';
+      info = p.mastered ? 'opanowane' : `${exercise.stimuli.length} do wyboru`;
     }
     return `<label data-ex="${id}"><input type="radio" name="target" value="${id}"${id === selected ? ' checked' : ''} />
       <span><b>${esc(stageName(id))}</b><small>${esc(info)}</small></span></label>`;
@@ -121,15 +114,11 @@ export const renderHistory = (all: SeriesResult[], calm: CalmResult[] = []): str
     .map((x, i) => {
       const exercise = EXERCISES[i];
       const progress = progressOf(exercise, all);
-      // Bez Prób: Poziom zgadywania bieżącego Poziomu.
-      const chance = x.chance ?? 1 / progress.choices;
+      // Bez Prób: Poziom zgadywania przy wszystkich Bodźcach.
+      const chance = x.chance ?? 1 / exercise.stimuli.length;
       const value = x.hitRate === null ? '—' : `${pct(x.hitRate)}<small>%</small>`;
       const above = x.hitRate !== null && x.hitRate > chance;
-      const level = progress.mastered
-        ? '<span class="stat-level is-mastered">opanowane</span>'
-        : levelOf(exercise, progress.choices)
-          ? `<span class="stat-level">${levelOf(exercise, progress.choices)}</span>`
-          : '';
+      const level = progress.mastered ? '<span class="stat-level is-mastered">opanowane</span>' : '';
       return `<div class="stat metal" data-ex="${x.exerciseId}" style="--d:${i + 1}">
         <div class="stat-head"><span class="stat-name">${esc(x.name)}</span>${level}</div>
         <div class="stat-value${above ? ' is-above' : ''}">${value}</div>
@@ -146,7 +135,8 @@ export const renderHistory = (all: SeriesResult[], calm: CalmResult[] = []): str
     .map((s, i) => {
       const rate = hitRate(s);
       const partial = s.trials.length < s.planned ? ' (przerwana)' : '';
-      const level = levelOf(EXERCISES.find((e) => e.id === s.exerciseId), choicesOf(s));
+      const all = EXERCISES.find((e) => e.id === s.exerciseId)?.stimuli.length ?? 0;
+      const level = choicesOf(s) < all ? `${choicesOf(s)} z ${all} bodźców` : '';
       const tip = `${when(s.startedAt)} · ${exerciseName(s.exerciseId)}${level ? `, ${level}` : ''}${partial} · ${hits(s)}/${s.trials.length} (${pct(rate)}%)`;
       return `<div class="bar" data-ex="${s.exerciseId}" style="--v:${rate};--c:${chanceRate(s)};--i:${i}" title="${esc(tip)}">
         <span class="bar-fill"></span><span class="bar-chance"></span></div>`;
@@ -176,7 +166,6 @@ const ring = (s: SeriesResult, i: number): string => {
   const rate = hitRate(s);
   const chance = chanceRate(s);
   const partial = s.trials.length < s.planned;
-  const level = levelOf(EXERCISES.find((e) => e.id === s.exerciseId), choicesOf(s));
   return `<div class="ring-card metal" data-ex="${s.exerciseId}" style="--d:${i}">
     <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
       <circle class="ring-track" cx="60" cy="60" r="${RING_R}" />
@@ -186,7 +175,7 @@ const ring = (s: SeriesResult, i: number): string => {
     </svg>
     <div class="ring-center"><b>${hits(s)}</b><span>/ ${s.trials.length}</span></div>
     <div class="ring-name">${esc(exerciseName(s.exerciseId))}${partial ? ' <em>przerwana</em>' : ''}</div>
-    <div class="ring-foot">${level ? `${level} · ` : ''}${pct(rate)}% · zgadywanie ${pct(chance)}%</div>
+    <div class="ring-foot">${pct(rate)}% · zgadywanie ${pct(chance)}%</div>
   </div>`;
 };
 

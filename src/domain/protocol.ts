@@ -1,5 +1,5 @@
 // Protokół: prowadzona ścieżka treningu. Etapy w stałej kolejności — Wyciszenie, potem Ćwiczenia.
-// Lektor sam wybiera bieżący Etap i Poziom, objaśnia go i prowadzi Sesję od początku do końca.
+// Lektor sam wybiera bieżący Etap, objaśnia go i prowadzi Sesję od początku do końca.
 import { calmPassed, runCalm, sayCalmly, type CalmResult } from './calm';
 import { EXERCISES, exerciseById, type ExerciseId } from './exercises';
 import { progressOf, startExercise } from './progress';
@@ -18,7 +18,7 @@ export type StageId = 'wyciszenie' | ExerciseId;
 
 export const STAGES: StageId[] = ['wyciszenie', ...EXERCISES.map((e) => e.id)];
 
-/** Ile Prób ma Seria w Protokole — tyle, ile okno, z którego liczą się Poziomy. */
+/** Ile Prób ma Seria w Protokole — tyle, ile okno, z którego liczy się Opanowanie. */
 export const PROTOCOL_SERIES_LENGTH = 10;
 
 export const stageName = (id: StageId): string => (id === 'wyciszenie' ? 'Wyciszenie' : exerciseById(id).name);
@@ -44,8 +44,6 @@ export interface ProtocolPlan {
   /** Numer Etapu od 0. */
   index: number;
   title: string;
-  /** „poziom 2 z 4” albo null. */
-  level: string | null;
   /** Co zrobić dziś, krok po kroku — instrukcja na ekranie startowym. */
   steps: string[];
   stages: { id: StageId; name: string; state: 'done' | 'current' | 'next' }[];
@@ -66,7 +64,6 @@ export const protocolPlan = (history: SeriesResult[], calm: CalmResult[]): Proto
     return {
       ...base,
       title: 'Wyciszenie',
-      level: null,
       steps: [
         'Zgaś światło i zasłoń okna: im ciemniej, tym lepiej.',
         'Załóż szczelną opaskę, zamknij pod nią oczy i usiądź wygodnie.',
@@ -77,18 +74,15 @@ export const protocolPlan = (history: SeriesResult[], calm: CalmResult[]): Proto
     };
   }
   const exercise = exerciseById(stage);
-  const progress = progressOf(exercise, history);
-  const level = exercise.levels.length > 1 ? `poziom ${progress.level + 1} z ${exercise.levels.length}` : null;
-  const names = exercise.stimuli.slice(0, progress.choices).map((s) => s.label).join(', ');
+  const names = exercise.stimuli.map((s) => s.label).join(', ');
   return {
     ...base,
     title: exercise.name,
-    level,
     steps: [
       'Zgaś światło i załóż opaskę.',
       'Krótkie wyciszenie z dłońmi, około 2 minut.',
       STAGE_GUIDES[stage],
-      `Serie po ${PROTOCOL_SERIES_LENGTH} prób${level ? `, ${level}` : ''}. Do wyboru: ${names}.`,
+      `Serie po ${PROTOCOL_SERIES_LENGTH} prób. Do wyboru: ${names}.`,
       'Po serii powiesz „tak”, żeby zrobić kolejną, albo „nie”, żeby skończyć.',
     ],
   };
@@ -108,7 +102,7 @@ export interface ProtocolResult {
 /**
  * Sesja Protokołu. Etap Wyciszenia: pełne Wyciszenie z pytaniem; po zaliczeniu — propozycja
  * przejścia do pierwszego Ćwiczenia. Etap Ćwiczenia: objaśnienie, krótkie Wyciszenie i Serie
- * na bieżącym Poziomie, „Jeszcze jedna seria?” aż do Opanowania.
+ * na wszystkich Bodźcach, „Jeszcze jedna seria?” aż do Opanowania.
  */
 export const runProtocol = async (io: SessionIO, options: ProtocolOptions = {}): Promise<ProtocolResult> => {
   const history = options.history ?? [];

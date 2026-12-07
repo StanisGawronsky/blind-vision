@@ -37,8 +37,8 @@ export const INTRO: IntroSection[] = [
     paragraphs: [],
     points: [
       `Kolejność: ${order}. Sesja zaczyna się od pierwszego Ćwiczenia, którego jeszcze nie opanowałeś.`,
-      `Każde Ćwiczenie zaczyna się od dwóch najbardziej różnych Bodźców. Kolejny dochodzi, gdy w ostatnich ${WINDOW} Próbach trafisz ${passHits(2)} (przy czterech i więcej Bodźcach: ${passHits(4)}).`,
-      'Po ostatnim Poziomie Ćwiczenie jest opanowane i możesz przejść dalej.',
+      `W każdej Serii w grze są wszystkie Bodźce Ćwiczenia: 6 kolorów, 6 kształtów, 10 liter.`,
+      `Ćwiczenie jest opanowane, gdy w ostatnich ${WINDOW} Próbach trafisz ${passHits(6)} (w Świetle, gdzie są tylko dwa Bodźce: ${passHits(2)}). Wtedy przechodzisz dalej.`,
       'Tryb nauki pokazuje każdy Bodziec z nazwą: dobry na rozgrzewkę i wtedy, gdy coś Ci się myli.',
       'W historii linia zgadywania pokazuje, ile dałoby samo zgadywanie. Wynik wyraźnie nad nią znaczy, że coś się dzieje.',
     ],

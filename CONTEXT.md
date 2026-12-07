@@ -16,7 +16,7 @@ _Avoid_: ścieżka, kurs, program
 
 **Etap**:
 Pozycja w Protokole: Wyciszenie albo jedno Ćwiczenie. Bieżący Etap to pierwszy niezaliczony; Ćwiczenie jest zaliczone przez Opanowanie.
-_Avoid_: krok, lekcja, Poziom (Poziom jest wewnątrz Ćwiczenia)
+_Avoid_: krok, lekcja, poziom
 
 **Wyciszenie**:
 Prowadzone wyczuwanie cienia i konturów własnych dłoni (na koniec także przedmiotu w zasięgu ręki) w całkowitej ciemności, w spokoju i bez napinania oczu; bez Prób i bez Wyniku. Pełne (ok. 10 minut) to pierwszy Etap: zaliczony, gdy Ćwiczący na koniec powie, że coś zauważył, albo po trzech ukończonych. Krótkie (ok. 2 minut) otwiera każdą późniejszą Sesję Protokołu.
@@ -49,16 +49,12 @@ _Avoid_: moduł, gra, tryb
 Pierwsze Ćwiczenie: ekran jest cały jasny albo cały ciemny, Odpowiedź to „jasno” albo „ciemno”.
 _Avoid_: jasność, kontrast
 
-**Poziom**:
-Stopień trudności Ćwiczenia określony liczbą Bodźców w grze: pierwszy Poziom ma dwa najbardziej różne, każdy następny dokłada kolejne. Na następny Poziom przechodzi się po dość wielu Trafieniach w ostatnich 10 Próbach na bieżącym (8 przy 2–3 Bodźcach, 7 przy 4 i więcej).
-_Avoid_: Etap (Etap jest w Protokole), stopień, level
-
 **Opanowanie**:
-Zaliczenie ostatniego Poziomu Ćwiczenia; zalicza jego Etap w Protokole.
-_Avoid_: ukończenie, zaliczenie
+Dość Trafień w ostatnich 10 Próbach Ćwiczenia: 7 (w Świetle, gdzie są tylko dwa Bodźce: 8). Zalicza Etap Ćwiczenia w Protokole i zostaje, choćby później szło gorzej. Ćwiczenia nie są stopniowane: od pierwszej Serii w grze są wszystkie Bodźce.
+_Avoid_: ukończenie, zaliczenie, poziom
 
 **Seria**:
-Ustalona liczba Prób (domyślnie 10) w jednym Ćwiczeniu, na jednym Poziomie, zakończona Wynikiem.
+Ustalona liczba Prób (domyślnie 10) w jednym Ćwiczeniu, zakończona Wynikiem.
 _Avoid_: runda, blok
 
 **Próba**:
@@ -68,7 +64,7 @@ _Avoid_: pytanie, zadanie, tura
 ### Elementy Próby
 
 **Bodziec**:
-To, co jest wyświetlane na ekranie do rozpoznania (np. kolor wypełniający cały ekran). „W grze” są tylko Bodźce bieżącego Poziomu.
+To, co jest wyświetlane na ekranie do rozpoznania (np. kolor wypełniający cały ekran). W grze są zawsze wszystkie Bodźce Ćwiczenia: dwa w Świetle, 6 kolorów, 6 kształtów, 10 liter.
 _Avoid_: obrazek, slajd, karta
 
 **Odpowiedź**:
@@ -97,7 +93,7 @@ _Avoid_: błąd, pudło
 Liczba Trafień na liczbę Prób w Serii (np. 7/10), zapisywana w historii.
 
 **Poziom zgadywania**:
-Odsetek Trafień, jaki dałoby samo zgadywanie: 1 / liczba Bodźców w grze (dwa Bodźce: 50%, sześć: ok. 17%). Punkt odniesienia dla Wyniku. Nie mylić z Poziomem.
+Odsetek Trafień, jaki dałoby samo zgadywanie: 1 / liczba Bodźców w grze (dwa Bodźce: 50%, sześć: ok. 17%). Punkt odniesienia dla Wyniku.
 _Avoid_: szansa, losowość
 
 **Pomyłka**:
